@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>Siphra</AssemblyName>
+    <RootNamespace>Siphra.Desktop</RootNamespace>
+    <ApplicationIcon>Siphra.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>None</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    <StartupObject>Siphra.Desktop.Program</StartupObject>
+    <Version>0.1.0-alpha.1</Version>
+    <FileVersion>0.1.0.1</FileVersion>
+    <InformationalVersion>0.1.0-alpha.1</InformationalVersion>
+    <Company>Siphra</Company>
+    <Copyright>MIT License</Copyright>
+    <AssemblyTitle>Siphra</AssemblyTitle>
+    <Product>Siphra</Product>
+    <Description>Siphra - Çok Bağlantılı İndirme Yöneticisi</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" />
+  </ItemGroup>
+</Project>

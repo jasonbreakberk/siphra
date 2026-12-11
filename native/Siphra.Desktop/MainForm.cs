@@ -1,0 +1,665 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
+
+namespace Siphra.Desktop;
+
+internal sealed class MainForm : Form
+{
+    private const string StartupRunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string StartupValueName = "Siphra";
+
+    private readonly EngineManager _engine = new();
+    private readonly WebView2 _webView = new();
+    private readonly NotifyIcon _trayIcon = new();
+    private readonly ContextMenuStrip _trayMenu = new();
+    private ToolStripMenuItem? _autostartMenuItem;
+    private readonly System.Windows.Forms.Timer _healthCheckTimer = new();
+    private readonly EventWaitHandle _activateEvent;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly bool _startMinimized;
+
+    private bool _forceExit;
+    private bool _isShuttingDown;
+    private bool _shownOnce;
+    private bool _trayHintShown;
+    private bool _navigationReady;
+    private bool _pendingAddUrl;
+    private bool _healthCheckInProgress;
+
+    private int _healthFailures;
+    private static readonly Color DarkBackground = Color.FromArgb(8, 9, 13);
+    private static readonly Color LightBackground = Color.FromArgb(246, 247, 251);
+    private static string ThemeFile => Path.Combine(
+        EngineManager.FindProjectRootStatic() ?? AppContext.BaseDirectory, "data", "desktop-theme.txt");
+
+    private static Color ReadStartupColor()
+    {
+        try { return File.ReadAllText(ThemeFile).Trim() == "light" ? LightBackground : DarkBackground; }
+        catch { return DarkBackground; }
+    }
+
+    public MainForm(EventWaitHandle activateEvent, bool startMinimized)
+    {
+        _activateEvent = activateEvent;
+        _startMinimized = startMinimized;
+
+        Text = "Siphra";
+        MinimumSize = new Size(1024, 680);
+        Size = new Size(1340, 840);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = ReadStartupColor();
+        ForeColor = Color.FromArgb(244, 244, 245);
+
+        string? exePath = Environment.ProcessPath;
+        if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+        {
+            Icon = Icon.ExtractAssociatedIcon(exePath);
+        }
+
+        InitializeWebViewControl();
+        InitializeTray();
+        InitializeHealthCheckTimer();
+
+        if (_startMinimized)
+        {
+            WindowState = FormWindowState.Minimized;
+            ShowInTaskbar = false;
+        }
+
+        // The auto-reset event retains early activations until the UI handle is ready.
+        Load += (_, _) => StartSingleInstanceListener();
+        Shown += async (_, _) =>
+        {
+            if (_shownOnce) return;
+            _shownOnce = true;
+            if (_startMinimized)
+            {
+                Hide();
+            }
+            await BootApplicationAsync();
+        };
+
+        // If started minimized, trigger boot on Load too in case Shown is deferred
+        Load += async (_, _) =>
+        {
+            if (_startMinimized && !_shownOnce)
+            {
+                _shownOnce = true;
+                Hide();
+                await BootApplicationAsync();
+            }
+        };
+    }
+
+    internal System.Windows.Forms.Timer HealthCheckTimer => _healthCheckTimer;
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        DarkThemeHelper.EnableDarkTitleBar(Handle);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing && !_forceExit)
+        {
+            e.Cancel = true;
+            ShowInTaskbar = false;
+            Hide();
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                _trayIcon.ShowBalloonTip(
+                    2500,
+                    "Siphra",
+                    "Siphra arka planda çalışmaya devam ediyor.",
+                    ToolTipIcon.None);
+            }
+            return;
+        }
+
+        if (!_isShuttingDown)
+        {
+            _isShuttingDown = true;
+            _forceExit = true;
+            _healthCheckTimer.Stop();
+            _trayIcon.Visible = false;
+            _engine.StopOwnedServer();
+        }
+
+        base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _isShuttingDown = true;
+            _healthCheckTimer.Stop();
+            _healthCheckTimer.Dispose();
+            _cts.Cancel();
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            _trayMenu.Dispose();
+            _webView.Dispose();
+            _engine.Dispose();
+            _cts.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private void InitializeWebViewControl()
+    {
+        _webView.Dock = DockStyle.Fill;
+        _webView.DefaultBackgroundColor = BackColor;
+        Controls.Add(_webView);
+    }
+
+    private void InitializeTray()
+    {
+        _trayMenu.Renderer = DarkThemeHelper.CreateDarkMenuRenderer();
+        _trayMenu.ShowImageMargin = false;
+
+        var openItem = new ToolStripMenuItem("Siphra'yı Aç");
+        openItem.Font = new Font(openItem.Font, FontStyle.Bold);
+        openItem.Click += (_, _) => RestoreWindow();
+
+        var addItem = new ToolStripMenuItem("Yeni İndirme Ekle");
+        addItem.Click += (_, _) =>
+        {
+            RestoreWindow();
+            TriggerAddUrlModal();
+        };
+
+        _autostartMenuItem = new ToolStripMenuItem("Windows ile Başlat")
+        {
+            CheckOnClick = true,
+            Checked = IsWindowsAutostartEnabled()
+        };
+        _autostartMenuItem.Click += (_, _) =>
+        {
+            if (_autostartMenuItem != null)
+            {
+                try { SetWindowsAutostart(_autostartMenuItem.Checked); }
+                catch (Exception ex)
+                {
+                    _autostartMenuItem.Checked = IsWindowsAutostartEnabled();
+                    MessageBox.Show(this, $"Windows başlangıç ayarı kaydedilemedi. {ex.Message}",
+                        "Siphra", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        };
+
+        _trayMenu.Opening += (_, _) =>
+        {
+            if (_autostartMenuItem != null)
+            {
+                _autostartMenuItem.Checked = IsWindowsAutostartEnabled();
+            }
+        };
+
+        var exitItem = new ToolStripMenuItem("Çıkış");
+        exitItem.Click += (_, _) => ExitApplication();
+
+        _trayMenu.Items.Add(openItem);
+        _trayMenu.Items.Add(addItem);
+        _trayMenu.Items.Add(new ToolStripSeparator());
+        _trayMenu.Items.Add(_autostartMenuItem);
+        _trayMenu.Items.Add(new ToolStripSeparator());
+        _trayMenu.Items.Add(exitItem);
+
+        _trayIcon.Icon = Icon ?? SystemIcons.Application;
+        _trayIcon.Text = "Siphra İndirme Yöneticisi";
+        _trayIcon.ContextMenuStrip = _trayMenu;
+        _trayIcon.DoubleClick += (_, _) => RestoreWindow();
+        _trayIcon.Visible = true;
+    }
+
+    private static bool IsWindowsAutostartEnabled()
+    {
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(StartupRunKeyPath, writable: false);
+            object? val = key?.GetValue(StartupValueName);
+            return val is string s && s.Equals($"\"{Environment.ProcessPath}\" --minimized", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(Environment.ProcessPath);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void SetWindowsAutostart(bool enabled)
+    {
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(StartupRunKeyPath, writable: true)
+            ?? throw new IOException("Başlangıç anahtarı açılamadı.");
+        if (enabled)
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!File.Exists(exePath)) throw new FileNotFoundException("Siphra bulunamadı.");
+            key.SetValue(StartupValueName, $"\"{exePath}\" --minimized", RegistryValueKind.String);
+        }
+        else key.DeleteValue(StartupValueName, throwOnMissingValue: false);
+
+        if (enabled ? !IsWindowsAutostartEnabled() : key.GetValue(StartupValueName) != null)
+            throw new IOException("Kayıt doğrulanamadı.");
+        foreach (string legacy in new[] { "Strata", "VoltDM" })
+        {
+            try { key.DeleteValue(legacy, throwOnMissingValue: false); } catch { }
+        }
+    }
+
+    private void InitializeHealthCheckTimer()
+    {
+        _healthCheckTimer.Interval = 5000;
+        _healthCheckTimer.Tick += async (_, _) => await OnHealthCheckTickAsync();
+    }
+
+    private async Task OnHealthCheckTickAsync()
+    {
+        if (_isShuttingDown || _forceExit || _cts.IsCancellationRequested || IsDisposed || _healthCheckInProgress)
+        {
+            return;
+        }
+
+        _healthCheckInProgress = true;
+        try
+        {
+            bool healthy = !_engine.IsServerProcessExited &&
+                           await _engine.IsHealthyAsync(_cts.Token);
+            if (healthy) _healthFailures = 0;
+            else if (!_engine.IsServerProcessExited && ++_healthFailures < 3) return;
+
+            if (!healthy && !_isShuttingDown && !_forceExit && !_cts.IsCancellationRequested && !IsDisposed)
+            {
+                WriteUiLog("HealthCheckTimer: engine unresponsive or exited; attempting auto-restart...");
+                var (ok, err) = await EnsureEngineRunningAsync(_cts.Token);
+                if (ok)
+                {
+                    _healthFailures = 0;
+                    WriteUiLog($"HealthCheckTimer: engine restarted cleanly (pid={_engine.ActivePid}, instanceId={_engine.ActiveInstanceId}).");
+                    if (_webView.CoreWebView2 != null && !IsDisposed)
+                    {
+                        _navigationReady = false;
+                        _webView.CoreWebView2.Navigate(_engine.BaseUrl);
+                    }
+                }
+                else
+                {
+                    WriteUiLog($"HealthCheckTimer: auto-restart failed: {err}");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal during shutdown
+        }
+        catch (Exception ex)
+        {
+            WriteUiLog($"HealthCheckTimer error: {ex.Message}");
+        }
+        finally
+        {
+            _healthCheckInProgress = false;
+        }
+    }
+
+    private Task<(bool Ok, string? ErrorMessage)> EnsureEngineRunningAsync(CancellationToken ct)
+    {
+        return _engine.EnsureRunningAsync(ct);
+    }
+
+    private void WriteUiLog(string message)
+    {
+        try
+        {
+            string? root = _engine.ProjectRoot ?? EngineManager.FindProjectRootStatic();
+            if (string.IsNullOrEmpty(root)) return;
+            string dataDir = Path.Combine(root, "data");
+            Directory.CreateDirectory(dataDir);
+            string logPath = Path.Combine(dataDir, "voltdm-ui.log");
+            if (File.Exists(logPath) && new FileInfo(logPath).Length > 1024 * 1024)
+            {
+                File.WriteAllText(logPath, string.Empty);
+            }
+            File.AppendAllText(logPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private void TriggerAddUrlModal()
+    {
+        if (!_navigationReady || _webView.CoreWebView2 == null)
+        {
+            _pendingAddUrl = true;
+            return;
+        }
+        try
+        {
+            _webView.CoreWebView2.ExecuteScriptAsync("document.getElementById('btn-add-url')?.click()");
+        }
+        catch
+        {
+            _pendingAddUrl = true;
+        }
+    }
+
+    private static void CleanupStaleSessionFolders(string baseDataDir)
+    {
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(baseDataDir, "webview2-session-*"))
+            {
+                try
+                {
+                    if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir) > TimeSpan.FromHours(12))
+                    {
+                        Directory.Delete(dir, recursive: true);
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+    }
+
+    private async Task BootApplicationAsync()
+    {
+        WriteUiLog($"BootApplicationAsync started. Handle=0x{Handle:X} Visible={Visible} WindowState={WindowState} Title='{Text}' Port={_engine.ExpectedPort}");
+        var (ok, err) = await EnsureEngineRunningAsync(_cts.Token);
+        if (!ok)
+        {
+            WriteUiLog($"Engine failed: {err}");
+            MessageBox.Show(
+                this,
+                err ?? "Siphra arka plan sunucusu başlatılamadı.",
+                "Siphra Başlatma Hatası",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            ExitApplication();
+            return;
+        }
+        WriteUiLog($"Engine healthy at {_engine.BaseUrl} (pid={_engine.ActivePid}, instanceId={_engine.ActiveInstanceId}). Initializing WebView2...");
+        _healthCheckTimer.Start();
+
+        try
+        {
+            string baseDataDir = Path.Combine(
+                _engine.ProjectRoot ?? EngineManager.FindProjectRootStatic() ?? AppContext.BaseDirectory,
+                "data");
+            CleanupStaleSessionFolders(baseDataDir);
+            string userDataFolder = Path.Combine(baseDataDir, "webview2-profile");
+            Directory.CreateDirectory(userDataFolder);
+
+            try
+            {
+                var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+                await _webView.EnsureCoreWebView2Async(env);
+            }
+            catch (Exception firstEx)
+            {
+                WriteUiLog($"Primary WebView2 folder busy ({firstEx.Message}); retrying with isolated session folder...");
+                string fallbackFolder = Path.Combine(baseDataDir, $"webview2-session-{Environment.ProcessId}");
+                Directory.CreateDirectory(fallbackFolder);
+                var env2 = await CoreWebView2Environment.CreateAsync(null, fallbackFolder);
+                await _webView.EnsureCoreWebView2Async(env2);
+            }
+
+            var settings = _webView.CoreWebView2.Settings;
+            settings.IsStatusBarEnabled = false;
+            settings.AreDefaultContextMenusEnabled = true;
+            settings.IsZoomControlEnabled = false;
+            settings.AreBrowserAcceleratorKeysEnabled = true;
+
+            // Attach desktop admin token strictly to loopback engine origin requests (never leaked to external origins).
+            _webView.CoreWebView2.AddWebResourceRequestedFilter($"{_engine.BaseUrl}/*", CoreWebView2WebResourceContext.All);
+            _webView.CoreWebView2.WebResourceRequested += (_, args) =>
+            {
+                if (!IsLoopbackEngineHttpUri(args.Request.Uri, _engine.ExpectedPort))
+                {
+                    return;
+                }
+                args.Request.Headers.SetHeader("X-Siphra-Client", "siphra-desktop");
+                args.Request.Headers.SetHeader("X-VoltDM-Client", "voltdm-desktop");
+                string? token = EngineManager.ReadAdminApiToken(_engine.ProjectRoot);
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    args.Request.Headers.SetHeader("X-Siphra-Token", token);
+                    args.Request.Headers.SetHeader("X-VoltDM-Token", token);
+                }
+            };
+
+            _webView.CoreWebView2.ContextMenuRequested += (_, args) =>
+            {
+                // Allow native Cut/Copy/Paste inside editable fields; suppress browser menus elsewhere
+                if (!args.ContextMenuTarget.IsEditable)
+                {
+                    args.Handled = true;
+                    return;
+                }
+                for (int i = args.MenuItems.Count - 1; i >= 0; i--)
+                {
+                    string name = args.MenuItems[i].Name ?? string.Empty;
+                    if (name is "inspectElement" or "saveAs" or "print" or "viewSource" or "share" or "back" or "forward" or "reload")
+                    {
+                        args.MenuItems.RemoveAt(i);
+                    }
+                }
+            };
+
+            _webView.CoreWebView2.ProcessFailed += (_, args) =>
+            {
+                WriteUiLog($"WebView2 ProcessFailed: Kind={args.ProcessFailedKind}");
+                if (!IsDisposed && IsHandleCreated && !_isShuttingDown)
+                {
+                    BeginInvoke(() =>
+                    {
+                        try { _webView.CoreWebView2?.Navigate(_engine.BaseUrl); } catch { }
+                    });
+                }
+            };
+
+            _webView.CoreWebView2.NewWindowRequested += (_, args) =>
+            {
+                args.Handled = true;
+                OpenExternalUrl(args.Uri);
+            };
+
+            _webView.CoreWebView2.NavigationStarting += (_, args) =>
+            {
+                if (!IsAllowedNavigationUri(args.Uri, _engine.ExpectedPort))
+                {
+                    args.Cancel = true;
+                    OpenExternalUrl(args.Uri);
+                }
+            };
+
+            _webView.CoreWebView2.WebMessageReceived += (_, args) =>
+            {
+                if (!IsLoopbackEngineHttpUri(args.Source, _engine.ExpectedPort)) return;
+                var theme = args.WebMessageAsJson switch
+                {
+                    "\"siphra:light\"" => "light",
+                    "\"siphra:dark\"" => "dark",
+                    _ => null
+                };
+                if (theme == null) return;
+                BackColor = _webView.DefaultBackgroundColor = theme == "light" ? LightBackground : DarkBackground;
+                try { File.WriteAllText(ThemeFile, theme); }
+                catch (Exception ex) { WriteUiLog($"Theme cache: {ex.Message}"); }
+            };
+            _webView.CoreWebView2.NavigationCompleted += async (_, args) =>
+            {
+                _navigationReady = args.IsSuccess;
+                WriteUiLog($"WebView2 NavigationCompleted: IsSuccess={args.IsSuccess} WebErrorStatus={args.WebErrorStatus} Source='{_webView.Source}' DocumentTitle='{_webView.CoreWebView2.DocumentTitle}' Handle=0x{Handle:X} Visible={Visible}");
+                if (_navigationReady && _pendingAddUrl)
+                {
+                    _pendingAddUrl = false;
+                    TriggerAddUrlModal();
+                }
+                if (!_navigationReady) return;
+                try
+                {
+                    await _webView.ExecuteScriptAsync("""
+                        (() => {
+                          const root = document.documentElement;
+                          let lastTheme;
+                          const report = () => {
+                            const light = [root, document.body].some(el =>
+                              el.dataset.theme === 'light' || el.matches('.light,.theme-light,.light-theme'));
+                            const theme = light ? 'siphra:light' : 'siphra:dark';
+                            if (lastTheme === theme) return;
+                            lastTheme = theme;
+                            window.chrome.webview.postMessage(theme);
+                          };
+                          const observer = new MutationObserver(report);
+                          for (const el of [root, document.body])
+                            observer.observe(el, { attributeFilter: ['class', 'data-theme'] });
+                          report();
+                          if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+                            document.getElementById('app')?.animate([{opacity:0}, {opacity:1}], 140);
+                        })();
+                        """);
+                }
+                catch (Exception ex) { WriteUiLog($"Theme initialization: {ex.Message}"); }
+            };
+
+            _webView.CoreWebView2.Navigate(_engine.BaseUrl);
+        }
+        catch (Exception ex)
+        {
+            WriteUiLog($"WebView2 Exception: {ex}");
+            MessageBox.Show(
+                this,
+                $"Masaüstü arayüzü (WebView2) başlatılamadı:\n{ex.Message}",
+                "Siphra Arayüz Hatası",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            ExitApplication();
+        }
+    }
+
+    internal static bool IsAllowedNavigationUri(string? rawUri, int expectedPort)
+    {
+        if (string.IsNullOrWhiteSpace(rawUri)) return false;
+        if (string.Equals(rawUri, "about:blank", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return IsLoopbackEngineHttpUri(rawUri, expectedPort);
+    }
+
+    internal static bool IsLoopbackEngineHttpUri(string? rawUri, int expectedPort)
+    {
+        if (string.IsNullOrWhiteSpace(rawUri)) return false;
+        if (!Uri.TryCreate(rawUri, UriKind.Absolute, out Uri? uri))
+        {
+            return false;
+        }
+        return uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+               uri.Host.Equals("127.0.0.1", StringComparison.Ordinal) &&
+               uri.Port == expectedPort &&
+               string.IsNullOrEmpty(uri.UserInfo);
+    }
+
+    private static void OpenExternalUrl(string? uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri)) return;
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri? parsed)) return;
+        if (!parsed.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !parsed.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        if (parsed.IsUnc) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(parsed.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell launch errors
+        }
+    }
+
+    private void StartSingleInstanceListener()
+    {
+        Task.Run(() =>
+        {
+            var handles = new WaitHandle[] { _activateEvent, _cts.Token.WaitHandle };
+            while (!_cts.IsCancellationRequested)
+            {
+                try
+                {
+                    int signaled = WaitHandle.WaitAny(handles);
+                    if (signaled == 0 && !IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(RestoreWindow);
+                    }
+                    else if (signaled == 1)
+                    {
+                        break;
+                    }
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        });
+    }
+
+    public void RestoreWindow()
+    {
+        if (IsDisposed) return;
+        ShowInTaskbar = true;
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+        bool wasTopMost = TopMost;
+        TopMost = true;
+        TopMost = wasTopMost;
+        Activate();
+        BringToFront();
+    }
+
+    private void ExitApplication()
+    {
+        _ = ExitApplicationAsync();
+    }
+
+    private async Task ExitApplicationAsync()
+    {
+        if (_isShuttingDown) return;
+        _isShuttingDown = true;
+        _forceExit = true;
+
+        _healthCheckTimer.Stop();
+        _trayIcon.Visible = false;
+        try
+        {
+            if (Visible) Hide();
+        }
+        catch { }
+
+        await _engine.StopOwnedServerAsync();
+        _cts.Cancel();
+
+        if (IsHandleCreated && !IsDisposed)
+        {
+            Close();
+        }
+        Application.Exit();
+    }
+}

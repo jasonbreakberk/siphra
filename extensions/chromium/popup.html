@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siphra</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-root">
+    <header class="header">
+      <div class="brand">
+        <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="#ECEEF3" d="M4 6.5l8 5.5 8-5.5"/><path stroke="#8FD3E8" d="M4 12.5l8 5.5 8-5.5"/></svg>
+        <div class="brand-text">
+          <h1>Siphra</h1>
+          <span class="subtitle">Public Alpha</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-lang-toggle" class="lang-btn" title="Dil / Language">TR</button>
+        <span id="status-badge" role="status" class="status-badge offline">
+          <span class="dot"></span>
+          <span id="status-text" data-i18n="statusChecking">Kontrol ediliyor</span>
+        </span>
+        <button id="btn-open-app" class="open-app-btn" data-i18n-title="openAppTitle" title="Siphra Uygulamasını Aç" aria-label="Siphra Uygulamasını Aç">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6"/>
+            <path d="M10 14 21 3"/>
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          </svg>
+          <span data-i18n="openAppShort">Siphra'yı Aç</span>
+        </button>
+      </div>
+    </header>
+
+    <section id="telemetry-strip" class="telemetry-strip" aria-label="Canlı İndirme Telemetrisi">
+      <div class="telemetry-metric">
+        <span id="telemetry-active-dot" class="telemetry-dot"></span>
+        <span class="telemetry-label" data-i18n="telemetryActive">Aktif</span>
+        <span id="telemetry-active-count" class="telemetry-value">0</span>
+      </div>
+      <div class="telemetry-sep" aria-hidden="true"></div>
+      <div class="telemetry-metric">
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 17a9 9 0 1 1 18 0M12 14l5-6"/>
+        </svg>
+        <span id="telemetry-speed" class="telemetry-speed">0 KB/s</span>
+      </div>
+    </section>
+
+    <div id="perm-banner" class="perm-banner hidden">
+      <div class="perm-row">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+          <path d="M12 9v4"/>
+          <path d="M12 17h.01"/>
+        </svg>
+        <span class="perm-text" data-i18n="permMissing">Site izinleri eksik: Video yakalama ve otomatik indirme için izin gerekli.</span>
+      </div>
+      <button id="btn-grant-perm" class="btn-warn" data-i18n="permGrant">İzinleri Etkinleştir</button>
+    </div>
+
+    <section class="card controls-card">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <div class="toggle-title" id="capture-title" data-i18n="autoCaptureTitle">Otomatik İndirme Yakalama</div>
+          <div class="toggle-desc" data-i18n="autoCaptureDesc">Desteklenen indirmeleri Siphra’ya aktarır</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" aria-labelledby="capture-title" id="toggle-autocapture" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div id="site-exclude-row" class="toggle-row divider-top hidden">
+        <div class="toggle-info">
+          <div class="toggle-title" id="exclude-title" data-i18n="excludeSiteTitle">Bu Siteyi Hariç Tut</div>
+          <div id="site-host-label" class="toggle-desc host-mono">example.com</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" aria-labelledby="exclude-title" id="toggle-exclude-site" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+    </section>
+
+    <section class="card page-card">
+      <div class="card-head">
+        <span class="card-title">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="6" width="15" height="12" rx="2"/>
+            <path d="m17 10 5-3v10l-5-3Z"/>
+          </svg>
+          <span data-i18n="activePageMedia">Aktif Sayfa Medyası</span>
+        </span>
+        <button id="btn-probe-page" class="btn-ghost" data-i18n-title="probeTitle" title="Mevcut kaliteleri ve dosya boyutlarını tara">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+          <span data-i18n="probeQualities">Kaliteleri Tara</span>
+        </button>
+      </div>
+      <div id="page-title" class="page-title" data-i18n="pageLoading">Sayfa yükleniyor...</div>
+      <div class="quality-row">
+        <div class="picker">
+          <button id="quality-select" type="button" value="best" aria-haspopup="listbox" aria-expanded="false" aria-controls="quality-options" aria-labelledby="quality-label quality-select"></button>
+          <span class="sr-only" id="quality-label" data-i18n="quality">Kalite</span>
+          <div id="quality-options" role="listbox" aria-labelledby="quality-label" hidden></div>
+        </div>
+        <button id="btn-download-page" class="btn-primary">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"/>
+            <path d="m7 10 5 5 5-5"/>
+            <path d="M5 21h14"/>
+          </svg>
+          <span data-i18n="downloadPageVideo">Videoyu indir</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card streams-card">
+      <div class="card-head">
+        <span class="card-title">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="2"/>
+            <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
+          </svg>
+          <span data-i18n="sniffedStreams">Yakalanan Akışlar</span>
+          <span id="stream-count" class="count-pill">0</span>
+        </span>
+        <button id="btn-clear-streams" class="btn-ghost" data-i18n-title="clearTitle" title="Listeyi Temizle">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/>
+            <path d="M7 12h10"/>
+            <path d="M11 18h2"/>
+          </svg>
+          <span data-i18n="clear">Temizle</span>
+        </button>
+      </div>
+      <div id="streams-list" class="streams-list">
+        <div class="empty-state" data-i18n="emptyStreams">
+          Bu sekmede henüz .m3u8, .mpd veya video akışı yakalanmadı. Sayfadaki videoyu oynatmayı deneyin.
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div id="pair-manual-toggle-row" class="pair-toggle-row">
+        <button aria-expanded="false" aria-controls="pair-row" id="btn-toggle-manual-pair" type="button" class="btn-link-subtle" data-i18n="manualPairToggle">Manuel Kod ile Eşleştir</button>
+        <span>v0.1.0-alpha.1</span>
+      </div>
+
+      <div id="pair-row" class="pair-row hidden">
+        <div class="pair-head">
+          <span id="pair-label" data-i18n="pairTitle">Masaüstü Köprü Eşleştirmesi</span>
+        </div>
+        <div class="pair-input-row">
+          <input aria-labelledby="pair-label" id="pair-code-input" type="text" class="pair-input" placeholder="Ayarlar > Eklenti kodunu girin" data-i18n-placeholder="pairPlaceholder" autocomplete="off" />
+          <button id="btn-pair-submit" type="button" class="btn-pair" data-i18n="pairBtn">Eşleştir</button>
+        </div>
+      </div>
+    </footer>
+    <div id="toast" role="status" class="toast hidden"></div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

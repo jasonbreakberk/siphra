@@ -1,0 +1,25 @@
+{
+  "name": "siphra",
+  "productName": "Siphra",
+  "version": "0.1.0-alpha.1",
+  "description": "Siphra - Modern multi-segment download accelerator & video sniffer for Zen Browser and Chromium (Windows)",
+  "main": "src/server/index.js",
+  "type": "commonjs",
+  "private": true,
+  "scripts": {
+    "start": "node src/server/index.js",
+    "dev": "node src/server/index.js --open",
+    "test": "node tests/e2e_verify.js",
+    "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1",
+    "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1",
+    "verify": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-portable.ps1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "os": [
+    "win32"
+  ],
+  "author": "Harun",
+  "license": "MIT"
+}

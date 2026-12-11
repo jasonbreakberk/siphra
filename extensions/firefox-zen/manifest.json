@@ -1,0 +1,56 @@
+{
+  "manifest_version": 2,
+  "name": "Siphra (Public Alpha)",
+  "short_name": "Siphra",
+  "version": "0.1.0.1",
+  "description": "Siphra v0.1.0-alpha.1 (Public Alpha) · İndirmeleri ve desteklenen medya bağlantılarını Siphra masaüstü uygulamasına gönderir.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "siphra@harun.local",
+      "strict_min_version": "109.0"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "downloads",
+    "webRequest",
+    "tabs",
+    "storage",
+    "cookies",
+    "contextMenus",
+    "alarms",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "persistent": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content-overlay.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_title": "Siphra — İndirme Yöneticisi",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  }
+}

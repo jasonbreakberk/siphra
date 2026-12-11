@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08090D">
+  <title>Siphra Alpha · Windows indirme yöneticisi</title>
+  <meta name="description" content="Siphra v0.1.0-alpha.1 (Public Alpha). Windows için paralel indirme yöneticisi ve tarayıcı eklentileri.">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body id="top">
+  <header class="wrap">
+    <a class="brand" href="#top"><img src="mark.svg" alt="">Siphra</a>
+    <nav>
+      <a href="#ozellikler" data-en="Features">Özellikler</a>
+      <a href="#kurulum" data-en="Setup">Kurulum</a>
+      <a href="#sss" data-en="FAQ">SSS</a>
+    </nav>
+    <button id="language" lang="en" aria-label="English" hidden>EN</button>
+    <a class="source" href="https://github.com/jasonbreakberk/siphra">GitHub</a>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="copy">
+        <div class="edition">v0.1.0-alpha.1 <span>Public Alpha</span></div>
+        <h1><span data-en="One file.">Tek dosya.</span><br><span data-en="Up to 16 lanes.">16 kanala kadar.</span></h1>
+        <p data-en="Siphra splits a download into parts on Windows. When one connection finishes, it takes on part of the remaining work.">Siphra, Windows’ta dosyayı parçalara ayırarak indirir. Bir bağlantı işini bitirdiğinde diğerlerinin kalan yükünü paylaşır.</p>
+        <div class="actions">
+          <a class="primary" id="cta-main" href="https://github.com/jasonbreakberk/siphra/releases">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 14v3h14v-3"/></svg>
+            <span data-en="Windows releases">Windows sürümleri</span>
+          </a>
+          <a href="#kurulum" data-en="Setup guide">Kurulum rehberi</a>
+        </div>
+      </div>
+      <figure id="stream">
+        <canvas aria-hidden="true"></canvas>
+        <figcaption><span data-en="Fig. 01 / Load sharing demo">Şekil 01 / Yük paylaşımı demosu</span>
+          <button id="pause" hidden>Duraklat</button>
+        </figcaption>
+      </figure>
+    </section>
+    <section class="wrap features" id="ozellikler">
+      <article id="hiz">
+        <div class="index">01 / HTTP</div>
+        <h2 data-en="Parallel transfers">Paralel indirme</h2>
+        <p data-en="On servers that support byte ranges, connections fetch separate parts of the same file. Speed depends on the source and your network.">Sunucu bayt aralıklarını destekliyorsa her bağlantı dosyanın ayrı bir bölümünü alır. Hız, kaynağa ve ağına bağlıdır.</p>
+      </article>
+      <article>
+        <div class="index">02 / HLS · DASH</div>
+        <h2 data-en="Choose a stream">Akış seçimi</h2>
+        <p data-en="Play a video and open the Siphra menu to see detected streams. Available formats vary by site.">Videoyu oynatıp Siphra menüsünü aç. Eklenti, algıladığı akışları listeler. Seçebileceğin biçimler siteye göre değişir.</p>
+      </article>
+      <article>
+        <div class="index">03 / SHA-256</div>
+        <h2 data-en="File verification">Dosya doğrulama</h2>
+        <p data-en="Compare the downloaded file’s SHA-256 hash with the checksum published by its source.">İndirilen dosyanın SHA-256 değerini yayıncının verdiği değerle karşılaştırarak dosyanın bütünlüğünü kontrol et.</p>
+      </article>
+    </section>
+    <section class="wrap guide" id="kurulum">
+      <h2 data-en="Getting started">Kurulum</h2>
+      <div>
+        <h3 data-en="Open the desktop app">Masaüstü uygulamasını aç</h3>
+        <p><a href="https://github.com/jasonbreakberk/siphra/releases">GitHub Releases</a> <span data-en="lists available builds. For a portable Windows build, extract the ZIP and launch Siphra.exe.">sayfasında yayımlanan paketleri bulabilirsin. Taşınabilir Windows paketini kullanıyorsan ZIP’i bir klasöre çıkar ve Siphra.exe’yi çalıştır.</span></p>
+        <h3 data-en="Load the extension from source">Eklentiyi kaynak koddan yükle</h3>
+        <p data-en="Chromium browsers — Open chrome://extensions, enable developer mode, choose Load unpacked and select the following folder.">Chromium tabanlı tarayıcılarda chrome://extensions sayfasını aç. Geliştirici modunu etkinleştir, “Paketlenmemiş öğe yükle” ile şu klasörü seç.</p>
+        <code>extensions/chromium</code>
+        <p data-en="Firefox and Zen — Open about:debugging#/runtime/this-firefox and choose Load Temporary Add-on. Select the file below. Repeat after restarting your browser.">Firefox ve Zen’de about:debugging#/runtime/this-firefox sayfasını aç. “Geçici eklenti yükle” ile aşağıdaki dosyayı seç. Tarayıcıyı yeniden başlattığında bu adımı tekrarla.</p>
+        <code>extensions/firefox-zen/manifest.json</code>
+        <h3 data-en="Check the connection">Bağlantıyı kontrol et</h3>
+        <p data-en="Open the extension. If pairing is required, use the manual pairing link at the bottom and enter the code from the desktop app’s extension settings.">Eklentiyi aç. Eşleştirme gerekiyorsa alttaki manuel eşleştirme bağlantısını seçip masaüstü uygulamasının eklenti ayarlarındaki kodu gir.</p>
+      </div>
+    </section>
+    <section class="wrap guide" id="sss">
+      <h2 data-en="FAQ">Sık sorulanlar</h2>
+      <div>
+        <details open>
+          <summary data-en="What does Public Alpha mean?">Public Alpha ne anlama geliyor?</summary>
+          <p data-en="This is an early test version. Try a small, replaceable file first. Please report problems with your browser and Siphra version.">Bu erken bir test sürümü. Önce yeniden indirebileceğin küçük bir dosyayla dene. Sorun yaşarsan tarayıcını ve Siphra sürümünü de belirterek bildirebilirsin.</p>
+          <a href="https://github.com/jasonbreakberk/siphra/issues" data-en="Report an issue">Hata bildir</a>
+        </details>
+        <details>
+          <summary data-en="Why are some videos missing?">Bazı videolar neden görünmüyor?</summary>
+          <p data-en="Site permissions, login requirements and the player can affect detection. DRM-protected content is unsupported. Only download content you have permission to save.">Site izinleri, oturum gereksinimleri ve oynatıcı türü algılamayı etkileyebilir. DRM korumalı içerikler desteklenmez. Yalnızca indirme iznin olan içerikleri kaydet.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="mark.svg" alt="">Siphra</a>
+    <span>v0.1.0-alpha.1 (Public Alpha)</span>
+  </footer>
+</body>
+</html>

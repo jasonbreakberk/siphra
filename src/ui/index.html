@@ -1,0 +1,1929 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siphra</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20class%3D%22brand-svg%22%20aria-hidden%3D%22true%22%20viewBox%3D%220%200%2024%2024%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22none%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20stroke%3D%22%23ECEEF3%22%20d%3D%22M4%206.5l8%205.5%208-5.5%22%2F%3E%3Cpath%20stroke%3D%22%238FD3E8%22%20d%3D%22M4%2012.5l8%205.5%208-5.5%22%2F%3E%3C%2Fsvg%3E" />
+  <style>html { background:#08090D } html.light { background:#F6F7FB }</style>
+  <script>
+    try {
+      const theme = localStorage.getItem('siphra_accent_theme');
+      if (theme) document.documentElement.dataset.theme = theme;
+      if (theme === 'daylight-pearl') document.documentElement.className = 'light';
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Command Bar (48px Desktop Header) -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-toggle-sidebar" class="icon-btn" title="Kenar Çubuğunu Aç/Kapat" data-i18n-title="topbar.toggleSidebar" aria-label="Kenar Çubuğu" data-i18n-aria="topbar.sidebarAria">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
+          </svg>
+        </button>
+
+        <div class="brand">
+          <svg class="brand-svg" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path stroke="#ECEEF3" d="M4 6.5l8 5.5 8-5.5"/><path stroke="#8FD3E8" d="M4 12.5l8 5.5 8-5.5"/></svg>
+          <span class="brand-name">Siphra</span>
+          <span class="brand-badge" id="server-status-badge" title="Yerel Motor Durumu" data-i18n-title="topbar.engineStatusTitle">
+            <span class="dot"></span>
+            <span id="server-status-text" data-i18n="status.connecting">Bağlanıyor</span>
+          </span>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <div class="toolbar-primary">
+          <button id="btn-add-url" class="btn btn-primary-solid" title="Yeni İndirme veya Video Ekle (Ctrl+N)" data-i18n-title="topbar.addUrlTitle">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            <span data-i18n="topbar.addUrl">Yeni İndirme</span>
+          </button>
+          <button id="btn-batch-modal" class="btn btn-secondary" title="Çoklu URL veya Kalıp İle Toplu İndir (Ctrl+B)" data-i18n-title="topbar.batchTitle">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>
+            </svg>
+            <span data-i18n="topbar.batch">Toplu</span>
+          </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <div class="toolbar-queue">
+          <button id="btn-resume-all" class="btn btn-ghost" title="Tüm Duraklatılmış ve Sıradaki İndirmeleri Başlat" data-i18n-title="topbar.resumeAllTitle">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="6 4 20 12 6 20 6 4"/>
+            </svg>
+            <span data-i18n="topbar.resumeAll">Tümünü Başlat</span>
+          </button>
+          <button id="btn-pause-all" class="btn btn-ghost" title="Tüm Aktif İndirmeleri Duraklat" data-i18n-title="topbar.pauseAllTitle">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+            </svg>
+            <span data-i18n="topbar.pauseAll">Tümünü Duraklat</span>
+          </button>
+          <button id="btn-clear-completed" class="btn btn-ghost" title="Tamamlananları Listeden Temizle" data-i18n-title="topbar.clearCompletedTitle">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18"/><path d="M7 12h10"/><path d="M11 18h2"/>
+            </svg>
+            <span data-i18n="topbar.clearCompleted">Temizle</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="search-input" type="search" placeholder="Ara..." data-i18n-placeholder="topbar.searchPlaceholder" autocomplete="off" />
+          <kbd class="search-kbd">Ctrl+F</kbd>
+        </div>
+        <button id="btn-ext-status-pill" class="btn btn-secondary ext-status-pill" title="Eklenti Durumu ve Hızlı Kurulum" data-i18n-title="topbar.extStatusTitle">
+          <span class="dot" id="ext-status-dot"></span>
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>
+          </svg>
+          <span id="ext-status-pill-text" data-i18n="topbar.extStatusIdle">Eklenti: 0</span>
+        </button>
+        <button id="btn-lang-toggle" class="btn btn-secondary btn-lang-pill" title="Dil Değiştir (TR / EN)" data-i18n-title="topbar.langToggleTitle">TR</button>
+        <button id="btn-settings" class="btn btn-secondary" title="Ayarlar ve Tarayıcı Eklenti Kurulumu" data-i18n-title="topbar.settingsTitle">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+          <span data-i18n="topbar.settings">Ayarlar</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Sidebar (216px) -->
+      <aside id="sidebar" class="sidebar">
+        <div class="sidebar-scroll">
+          <!-- Status Filters -->
+          <section class="nav-section">
+            <div class="nav-section-title" data-i18n="sidebar.statusTitle">DURUM</div>
+            <ul class="nav-list" id="status-filter-list">
+              <li>
+                <button class="nav-item active" data-filter-type="status" data-filter-value="all">
+                  <span class="nav-icon">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="filter.all">Tüm İndirmeler</span>
+                  <span class="nav-badge" id="count-status-all">0</span>
+                </button>
+              </li>
+              <li>
+                <button class="nav-item" data-filter-type="status" data-filter-value="active">
+                  <span class="nav-icon"><span class="status-dot dot-blue"></span></span>
+                  <span class="nav-label" data-i18n="filter.active">Aktif</span>
+                  <span class="nav-badge badge-blue" id="count-status-active">0</span>
+                </button>
+              </li>
+              <li>
+                <button class="nav-item" data-filter-type="status" data-filter-value="paused_queued">
+                  <span class="nav-icon">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#F59E0B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="filter.paused">Duraklatıldı</span>
+                  <span class="nav-badge" id="count-status-paused">0</span>
+                </button>
+              </li>
+              <li>
+                <button class="nav-item" data-filter-type="status" data-filter-value="completed">
+                  <span class="nav-icon">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#10B981" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M20 6 9 17l-5-5"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="filter.completed">Tamamlananlar</span>
+                  <span class="nav-badge" id="count-status-completed">0</span>
+                </button>
+              </li>
+              <li>
+                <button class="nav-item" data-filter-type="status" data-filter-value="failed">
+                  <span class="nav-icon">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#EF4444" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="filter.failed">Hatalı / İptal</span>
+                  <span class="nav-badge" id="count-status-failed">0</span>
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <!-- IDM Folder Categories -->
+          <section class="nav-section">
+            <div class="nav-section-title">
+              <span data-i18n="sidebar.foldersTitle">KLASÖRLER</span>
+              <span class="nav-subtitle" id="base-dir-hint" title="Ana İndirme Klasörü" data-i18n-title="sidebar.baseDirTitle">Downloads</span>
+            </div>
+            <ul class="nav-list" id="category-filter-list">
+              <li class="cat-row">
+                <button class="nav-item" data-filter-type="category" data-filter-value="Video">
+                  <span class="nav-icon cat-icon-video">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="6" width="15" height="12" rx="2"/><path d="m17 10 5-3v10l-5-3Z"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="cat.Video">Video</span>
+                  <span class="nav-badge" id="count-cat-Video">0</span>
+                </button>
+                <button class="cat-open-btn" data-open-cat="Video" title="Downloads\Video klasörünü aç" data-i18n-title="sidebar.openCat.Video">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+              <li class="cat-row">
+                <button class="nav-item" data-filter-type="category" data-filter-value="Compressed">
+                  <span class="nav-icon cat-icon-compressed">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="cat.Compressed">Sıkıştırılmış</span>
+                  <span class="nav-badge" id="count-cat-Compressed">0</span>
+                </button>
+                <button class="cat-open-btn" data-open-cat="Compressed" title="Downloads\Compressed klasörünü aç" data-i18n-title="sidebar.openCat.Compressed">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+              <li class="cat-row">
+                <button class="nav-item" data-filter-type="category" data-filter-value="Programs">
+                  <span class="nav-icon cat-icon-programs">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="cat.Programs">Programlar</span>
+                  <span class="nav-badge" id="count-cat-Programs">0</span>
+                </button>
+                <button class="cat-open-btn" data-open-cat="Programs" title="Downloads\Programs klasörünü aç" data-i18n-title="sidebar.openCat.Programs">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+              <li class="cat-row">
+                <button class="nav-item" data-filter-type="category" data-filter-value="Documents">
+                  <span class="nav-icon cat-icon-documents">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="cat.Documents">Belgeler</span>
+                  <span class="nav-badge" id="count-cat-Documents">0</span>
+                </button>
+                <button class="cat-open-btn" data-open-cat="Documents" title="Downloads\Documents klasörünü aç" data-i18n-title="sidebar.openCat.Documents">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+              <li class="cat-row">
+                <button class="nav-item" data-filter-type="category" data-filter-value="Music">
+                  <span class="nav-icon cat-icon-music">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="cat.Music">Müzik</span>
+                  <span class="nav-badge" id="count-cat-Music">0</span>
+                </button>
+                <button class="cat-open-btn" data-open-cat="Music" title="Downloads\Music klasörünü aç" data-i18n-title="sidebar.openCat.Music">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+              <li class="cat-row">
+                <button class="nav-item" data-filter-type="category" data-filter-value="Images">
+                  <span class="nav-icon cat-icon-images">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="cat.Images">Görseller</span>
+                  <span class="nav-badge" id="count-cat-Images">0</span>
+                </button>
+                <button class="cat-open-btn" data-open-cat="Images" title="Downloads\Images klasörünü aç" data-i18n-title="sidebar.openCat.Images">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+              <li class="cat-row">
+                <button class="nav-item" data-filter-type="category" data-filter-value="Other">
+                  <span class="nav-icon cat-icon-other">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="cat.Other">Diğer</span>
+                  <span class="nav-badge" id="count-cat-Other">0</span>
+                </button>
+                <button class="cat-open-btn" data-open-cat="Other" title="Downloads\Other klasörünü aç" data-i18n-title="sidebar.openCat.Other">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <!-- Browser Sniffed Streams -->
+          <section class="nav-section">
+            <div class="nav-section-title" data-i18n="sidebar.browserTitle">TARAYICI</div>
+            <ul class="nav-list">
+              <li>
+                <button class="nav-item" id="btn-view-sniffed" data-filter-type="view" data-filter-value="sniffed">
+                  <span class="nav-icon">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
+                    </svg>
+                  </span>
+                  <span class="nav-label" data-i18n="sidebar.sniffedStreams">Yakalanan Medyalar</span>
+                  <span class="nav-badge" id="count-sniffed">0</span>
+                </button>
+              </li>
+            </ul>
+          </section>
+        </div>
+
+        <!-- Compact Bottom Telemetry Dock -->
+        <div class="sidebar-footer">
+          <div class="speedometer-card">
+            <div class="speedo-header">
+              <span class="speedo-title" data-i18n="sidebar.netSpeed">AĞ HIZI</span>
+              <span class="speedo-conn tabular" id="global-conn-count">0 Bağlantı</span>
+            </div>
+            <div class="speedo-value-row">
+              <span class="speedo-value tabular" id="global-speed-text">0.00 B/s</span>
+            </div>
+            <svg id="global-sparkline" class="global-sparkline" viewBox="0 0 190 24" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="globalSparkGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" style="stop-color:var(--accent-primary);stop-opacity:0.35"/>
+                  <stop offset="100%" style="stop-color:var(--accent-primary);stop-opacity:0"/>
+                </linearGradient>
+              </defs>
+              <path id="global-spark-area" fill="url(#globalSparkGrad)" d="" />
+              <path id="global-spark-line" fill="none" stroke="var(--accent-primary)" stroke-width="1.35" stroke-linecap="round" d="M0,22 L190,22" />
+            </svg>
+            <div class="speedo-bar-track">
+              <div class="speedo-bar-fill" id="global-speed-bar" style="width: 0%"></div>
+            </div>
+            <div class="speedo-limit-row">
+              <label for="quick-speed-limit" data-i18n="sidebar.limitLabel">Limit</label>
+              <select id="quick-speed-limit" class="mini-select" title="Küresel İndirme Hız Limiti" data-i18n-title="sidebar.limitTitle">
+                <option value="0" data-i18n="sidebar.unlimited">Limitsiz</option>
+                <option value="1048576">1 MB/s</option>
+                <option value="5242880">5 MB/s</option>
+                <option value="10485760">10 MB/s</option>
+                <option value="26214400">25 MB/s</option>
+                <option value="52428800">50 MB/s</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="engine-health-strip">
+            <span class="engine-pill" id="pill-ytdlp" title="yt-dlp Video Motoru">
+              <span class="dot"></span> yt-dlp
+            </span>
+            <span class="engine-pill" id="pill-ffmpeg" title="FFmpeg Muxer">
+              <span class="dot"></span> ffmpeg
+            </span>
+            <span class="engine-pill" id="pill-ws" title="Gerçek Zamanlı Akış" data-i18n-title="sidebar.liveStreamTitle">
+              <span class="dot"></span> <span data-i18n="sidebar.liveLabel">Canlı</span>
+            </span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Content Area -->
+      <main class="main-panel">
+        <!-- Content Subheader (42px) -->
+        <div class="content-header">
+          <div class="view-title-wrap">
+            <h1 id="current-view-title" class="view-title">Tüm İndirmeler</h1>
+            <span id="current-view-subtitle" class="view-subtitle">0 öğe</span>
+          </div>
+
+          <div class="bulk-actions hidden" id="bulk-actions-bar">
+            <span class="bulk-count tabular" id="bulk-selected-count">0 seçili</span>
+            <button id="btn-bulk-resume" class="btn btn-xs btn-secondary">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span data-i18n="bulk.resume">Başlat</span>
+            </button>
+            <button id="btn-bulk-pause" class="btn btn-xs btn-secondary">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              <span data-i18n="bulk.pause">Duraklat</span>
+            </button>
+            <button id="btn-bulk-delete" class="btn btn-xs btn-danger">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"/></svg>
+              <span data-i18n="bulk.delete">Sil</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Clipboard Monitor Banner -->
+        <div id="clipboard-banner" class="clipboard-banner hidden" role="region" aria-label="Pano Bağlantısı">
+          <div class="clip-banner-left">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#60A5FA" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            </svg>
+            <span class="clip-banner-label" data-i18n="clip.detected">Panoda bağlantı algılandı:</span>
+            <code id="clipboard-url-text" class="clip-url-code"></code>
+          </div>
+          <div class="clip-banner-actions">
+            <button type="button" id="btn-clip-probe" class="btn btn-xs btn-secondary" data-i18n="clip.probe">Analiz Et</button>
+            <button type="button" id="btn-clip-download" class="btn btn-xs btn-primary-solid" data-i18n="clip.download">İndir</button>
+            <button type="button" id="btn-clip-dismiss" class="icon-btn" title="Kapat" data-i18n-title="common.close" aria-label="Kapat" data-i18n-aria="common.close">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Downloads Data Table -->
+        <div id="downloads-view" class="table-container">
+          <table class="download-table">
+            <thead>
+              <tr>
+                <th class="col-check">
+                  <input type="checkbox" id="select-all-checkbox" title="Tümünü Seç" data-i18n-title="table.selectAll" />
+                </th>
+                <th class="col-name" data-i18n="table.filename">Dosya Adı</th>
+                <th class="col-size" data-i18n="table.size">Boyut</th>
+                <th class="col-progress" data-i18n="table.progress">Durum &amp; İlerleme</th>
+                <th class="col-speed" data-i18n="table.speed">Hız</th>
+                <th class="col-eta" data-i18n="table.eta">Kalan Süre</th>
+                <th class="col-cat" data-i18n="table.category">Kategori</th>
+                <th class="col-actions" data-i18n="table.actions">İşlemler</th>
+              </tr>
+            </thead>
+            <tbody id="downloads-tbody"></tbody>
+          </table>
+
+          <!-- Empty State -->
+          <div id="empty-state" class="empty-state hidden">
+            <div class="empty-illustration stream-host" aria-hidden="true"></div>
+            <h2 data-i18n="empty.title">Aktif İndirme Bulunmuyor</h2>
+            <p data-i18n-html="empty.desc">Dosya bağlantısı, video adresi veya <code>.m3u8</code> akışı ekleyin.</p>
+            <div class="empty-actions">
+              <button id="btn-empty-add" class="btn btn-primary-solid" data-i18n="empty.addBtn">Yeni İndirme Ekle</button>
+              <button id="btn-empty-ext" class="btn btn-secondary" data-i18n="empty.extBtn">Tarayıcı Eklenti Rehberi</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sniffed Streams View -->
+        <div id="sniffed-view" class="sniffed-container hidden">
+          <div class="sniffed-toolbar">
+            <div>
+              <h2 data-i18n="sniffed.title">Yakalanan Medya Akışları</h2>
+              <p class="muted" data-i18n-html="sniffed.desc">Zen Browser veya Chromium eklentisi tarafından yakalanan canlı akışlar (<code>.m3u8</code>, <code>.mpd</code>, <code>.mp4</code>)</p>
+            </div>
+            <div class="sniffed-toolbar-actions">
+              <button id="btn-refresh-sniffed" class="btn btn-sm btn-secondary">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+                </svg>
+                <span data-i18n="sniffed.refresh">Yenile</span>
+              </button>
+              <button id="btn-clear-sniffed" class="btn btn-sm btn-danger">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"/>
+                </svg>
+                <span data-i18n="sniffed.clear">Temizle</span>
+              </button>
+            </div>
+          </div>
+          <div id="sniffed-list" class="sniffed-grid"></div>
+          <div id="sniffed-empty" class="empty-state hidden">
+            <div class="empty-icon-wrap">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
+              </svg>
+            </div>
+            <h2 data-i18n="sniffed.emptyTitle">Yakalanan Medya Akışı Yok</h2>
+            <p data-i18n-html="sniffed.emptyDesc">
+              Zen Browser veya Chrome üzerinde bir video oynattığınızda eklenti arka plandaki
+              <code>.m3u8</code> / <code>.mpd</code> / <code>.mp4</code> akışlarını otomatik olarak burada listeler.
+            </p>
+            <button id="btn-sniffed-setup" class="btn btn-secondary" data-i18n="sniffed.setupBtn">Eklenti Kurulumunu Gör</button>
+          </div>
+        </div>
+
+        <!-- Bottom Precision Engineering Inspector Drawer -->
+        <section id="segment-drawer" class="segment-drawer hidden" aria-label="Paralel Parça ve Akış Denetleyicisi">
+          <div class="drawer-header">
+            <div class="drawer-title-group">
+              <span id="drawer-format-badge" class="fmt-badge">FILE</span>
+              <div class="drawer-title-meta">
+                <div class="drawer-filename-row">
+                  <strong id="drawer-filename">dosya.zip</strong>
+                  <span id="drawer-status-pill" class="status-pill">İndiriliyor</span>
+                  <span id="drawer-range-badge" class="meta-badge">Range: Var</span>
+                  <span id="drawer-steal-badge" class="meta-badge badge-violet hidden">
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.17-2.83L3 3"/><path d="m15 9 6-6"/>
+                    </svg>
+                    <span id="drawer-steal-text">0 Parça Bölündü</span>
+                  </span>
+                </div>
+                <div class="drawer-path-row">
+                  <span id="drawer-path" class="drawer-path">Downloads\Compressed\archive.zip</span>
+                  <button id="btn-drawer-copy-path" class="mini-icon-btn" title="Hedef Yolu Kopyala" data-i18n-title="drawer.copyPathTitle">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="drawer-actions">
+              <button id="btn-drawer-toggle" class="btn btn-xs btn-secondary" data-i18n="drawer.pause">Duraklat</button>
+              <button id="btn-drawer-open-folder" class="btn btn-xs btn-secondary" title="Klasörde Göster" data-i18n-title="drawer.openFolderTitle">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+                </svg>
+                <span data-i18n="drawer.folder">Klasör</span>
+              </button>
+              <button id="btn-drawer-open-file" class="btn btn-xs btn-secondary" title="Dosyayı Aç" data-i18n-title="drawer.openFileTitle">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                </svg>
+                <span data-i18n="drawer.open">Aç</span>
+              </button>
+              <button id="btn-drawer-extract" class="btn btn-xs btn-secondary hidden" title="Arşivi Klasöre Çıkar" data-i18n-title="drawer.extractTitle">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M12 11v6"/><path d="m9 14 3-3 3 3"/>
+                </svg>
+                <span data-i18n="drawer.extract">Klasöre Çıkar</span>
+              </button>
+              <button id="btn-drawer-share" class="btn btn-xs btn-secondary" title="Wi-Fi ile Telefona Gönder (QR)" data-i18n-title="act.sharePhone">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4v4h-4z"/><path d="M14 20h3"/>
+                </svg>
+                <span data-i18n="drawer.share">Telefona Gönder</span>
+              </button>
+              <button id="btn-drawer-refresh-url" class="btn btn-xs btn-ghost" title="Süresi Dolmuş Bağlantıyı Yenile" data-i18n-title="drawer.refreshUrlTitle">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+                </svg>
+                <span data-i18n="drawer.refreshUrl">URL Yenile</span>
+              </button>
+              <button id="btn-drawer-cancel" class="btn btn-xs btn-danger" title="İndirmeyi İptal Et" data-i18n="drawer.cancel" data-i18n-title="drawer.cancelTitle">İptal</button>
+              <button id="btn-drawer-close" class="icon-btn" title="Paneli Kapat" data-i18n-title="drawer.closeTitle">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="drawer-body">
+            <!-- Telemetry + Live Sparkline -->
+            <div class="drawer-telemetry-row">
+              <div class="telemetry-stats">
+                <div class="stat-box">
+                  <span class="stat-label" data-i18n="drawer.downloadedTotal">İndirilen / Toplam</span>
+                  <span class="stat-value tabular" id="drawer-bytes">0 B / 0 B</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label" data-i18n="drawer.liveSpeed">Anlık Hız</span>
+                  <span class="stat-value tabular text-blue" id="drawer-speed">0 B/s</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label" data-i18n="drawer.eta">Kalan Süre</span>
+                  <span class="stat-value tabular" id="drawer-eta">-</span>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label" data-i18n="drawer.connections">Bağlantılar</span>
+                  <span class="stat-value tabular" id="drawer-connections">0 / 8</span>
+                </div>
+                <div class="stat-box" id="drawer-sha-box">
+                  <span class="stat-label">SHA-256</span>
+                  <span class="stat-value tabular mono-small" id="drawer-sha">-</span>
+                </div>
+              </div>
+
+              <div class="speed-chart-card">
+                <div class="speed-chart-header">
+                  <span data-i18n="drawer.speedGraph">HIZ GRAFİĞİ</span>
+                  <span id="drawer-peak-speed" class="tabular muted">Zirve: 0 B/s</span>
+                </div>
+                <svg id="speed-sparkline" class="speed-sparkline" viewBox="0 0 320 44" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" style="stop-color:var(--accent-primary);stop-opacity:0.35"/>
+                      <stop offset="100%" style="stop-color:var(--accent-primary);stop-opacity:0"/>
+                    </linearGradient>
+                  </defs>
+                  <path id="spark-area" fill="url(#sparkGrad)" d="" />
+                  <path id="spark-line" fill="none" stroke="var(--accent-primary)" stroke-width="1.6" stroke-linecap="round" d="M0,42 L320,42" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- 64-Block Segment Allocation Matrix -->
+            <div class="chunk-map-section">
+              <div class="section-mini-header">
+                <span data-i18n="drawer.chunkMapTitle">DOSYA PARÇA DAĞILIMI (64 BLOK)</span>
+                <div class="chunk-legend">
+                  <span class="legend-item"><i class="swatch idle"></i> <span data-i18n="legend.waiting">Bekliyor</span></span>
+                  <span class="legend-item"><i class="swatch blue"></i> <span data-i18n="legend.active">Aktif</span></span>
+                  <span class="legend-item"><i class="swatch green"></i> <span data-i18n="legend.done">Tamam</span></span>
+                  <span class="legend-item"><i class="swatch amber"></i> <span data-i18n="legend.paused">Duraklatıldı</span></span>
+                  <span class="legend-item"><i class="swatch violet"></i> <span data-i18n="legend.steal">Work-Steal</span></span>
+                </div>
+              </div>
+              <div id="chunk-map-track" class="chunk-map-track"></div>
+            </div>
+
+            <!-- Media Pipeline Stepper -->
+            <div id="media-stage-box" class="media-stage-box hidden">
+              <div class="stage-pill" id="stage-probe" data-i18n="stage.probe">1. Analiz</div>
+              <div class="stage-pill" id="stage-download" data-i18n="stage.download">2. Akış İndirme</div>
+              <div class="stage-pill" id="stage-mux" data-i18n="stage.mux">3. FFmpeg Birleştirme</div>
+              <div class="stage-pill" id="stage-done" data-i18n="stage.done">4. Hazır</div>
+            </div>
+
+            <!-- Thread Inspector Grid (T#01..#16) -->
+            <div class="segments-grid-wrap">
+              <div class="section-mini-header">
+                <span data-i18n="drawer.threadsTitle">PARALEL İŞ PARÇACIKLARI</span>
+                <span id="drawer-segment-summary" class="muted tabular">0 parça</span>
+              </div>
+              <div id="segments-visual-grid" class="segments-visual-grid"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Row Context Menu -->
+  <div id="context-menu" class="context-menu hidden" role="menu">
+    <button class="ctx-item" data-ctx="toggle">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      <span class="ctx-label" data-i18n="ctx.toggle">Devam Et / Duraklat</span>
+    </button>
+    <button class="ctx-item hidden" data-ctx="retry">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      <span class="ctx-label" data-i18n="ctx.retry">Baştan Yeniden İndir</span>
+    </button>
+    <button class="ctx-item" data-ctx="open-file">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+      <span class="ctx-label" data-i18n="ctx.openFile">Dosyayı Aç</span>
+    </button>
+    <button class="ctx-item" data-ctx="open-folder">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+      <span class="ctx-label" data-i18n="ctx.openFolder">Klasörde Göster</span>
+    </button>
+    <button class="ctx-item hidden" data-ctx="extract">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M12 11v6"/><path d="m9 14 3-3 3 3"/></svg>
+      <span class="ctx-label" data-i18n="ctx.extract">Klasöre Çıkar</span>
+    </button>
+    <button class="ctx-item" data-ctx="share">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4v4h-4z"/><path d="M14 20h3"/></svg>
+      <span class="ctx-label" data-i18n="act.sharePhone">Telefona Gönder (QR)</span>
+    </button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item" data-ctx="copy-url">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span class="ctx-label" data-i18n="ctx.copyUrl">Bağlantıyı Kopyala</span>
+    </button>
+    <button class="ctx-item" data-ctx="refresh-url">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <span class="ctx-label" data-i18n="ctx.refreshUrl">URL Yenile</span>
+    </button>
+    <button class="ctx-item" data-ctx="details">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/><path d="M9 15v6"/></svg>
+      <span class="ctx-label" data-i18n="ctx.details">Parça Detaylarını Göster</span>
+    </button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item" data-ctx="priority-high">
+      <span class="ctx-prio-dot prio-high"></span>
+      <span class="ctx-label" data-i18n="ctx.priorityHigh">Öncelik: Yüksek</span>
+      <svg class="ctx-check hidden" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="ctx-item" data-ctx="priority-normal">
+      <span class="ctx-prio-dot prio-normal"></span>
+      <span class="ctx-label" data-i18n="ctx.priorityNormal">Öncelik: Normal</span>
+      <svg class="ctx-check hidden" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="ctx-item" data-ctx="priority-low">
+      <span class="ctx-prio-dot prio-low"></span>
+      <span class="ctx-label" data-i18n="ctx.priorityLow">Öncelik: Düşük</span>
+      <svg class="ctx-check hidden" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </button>
+    <button class="ctx-item" data-ctx="move-up">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+      <span class="ctx-label" data-i18n="ctx.moveUp">Kuyrukta Yukarı Taşı</span>
+    </button>
+    <button class="ctx-item" data-ctx="move-down">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      <span class="ctx-label" data-i18n="ctx.moveDown">Kuyrukta Aşağı Taşı</span>
+    </button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item danger" data-ctx="remove">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      <span class="ctx-label" data-i18n="ctx.remove">Listeden Kaldır</span>
+    </button>
+    <button class="ctx-item danger" data-ctx="delete-file">
+      <svg class="ctx-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"/></svg>
+      <span class="ctx-label" data-i18n="ctx.deleteFile">Diskten Kalıcı Olarak Sil</span>
+    </button>
+  </div>
+
+  <!-- Modal 1: Add URL / Video -->
+  <div id="modal-add" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#8FD3E8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          <h2 id="modal-add-title" data-i18n="addModal.title">Yeni İndirme veya Video Ekle</h2>
+        </div>
+        <button class="icon-btn modal-close" data-close="modal-add" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-add-download" class="modal-body" novalidate>
+        <div class="form-group">
+          <label for="add-url-input" data-i18n="addModal.urlLabel">İndirme Bağlantısı (Dosya URL, YouTube, Twitch, Kick, Instagram, .m3u8)</label>
+          <div class="input-with-btn">
+            <input id="add-url-input" type="url" required placeholder="https://..." autocomplete="off" />
+            <button type="button" id="btn-probe-url" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+              <span data-i18n="addModal.probeBtn">Analiz Et</span>
+            </button>
+          </div>
+          <div id="probe-status-bar" class="probe-status hidden">
+            <span class="spinner"></span>
+            <span id="probe-status-text" data-i18n="addModal.probing">Bağlantı analiz ediliyor...</span>
+          </div>
+        </div>
+
+        <!-- Video / Media Probe Preview -->
+        <div id="add-media-preview" class="media-preview-card hidden">
+          <img id="add-media-thumb" class="media-thumb" src="" alt="Video Önizleme" />
+          <div class="media-meta">
+            <div class="media-badges">
+              <span id="add-media-extractor" class="meta-badge badge-violet">MEDYA</span>
+              <span id="add-media-duration" class="meta-badge tabular">00:00</span>
+            </div>
+            <h3 id="add-media-title" class="media-title">Video Başlığı</h3>
+            <p id="add-media-uploader" class="media-uploader muted"></p>
+          </div>
+        </div>
+
+        <!-- Quality Selector -->
+        <div id="add-quality-section" class="form-group hidden">
+          <label data-i18n="addModal.qualityLabel">Video / Ses Kalitesi</label>
+          <div id="add-quality-grid" class="quality-grid"></div>
+        </div>
+
+        <!-- Precision Video Clipper + SponsorBlock -->
+        <div id="add-clip-section" class="clip-box hidden">
+          <div class="clip-box-head">
+            <span class="clip-box-title" data-i18n="clip.sectionTitle">Kesit İndirme &amp; SponsorBlock</span>
+            <span id="add-sponsor-badge" class="meta-badge badge-violet hidden"></span>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="add-clip-start" data-i18n="clip.start">Başlangıç (Örn: 01:15)</label>
+              <input id="add-clip-start" type="text" class="tabular" placeholder="00:00" maxlength="8" autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="add-clip-end" data-i18n="clip.end">Bitiş (Örn: 02:30)</label>
+              <input id="add-clip-end" type="text" class="tabular" placeholder="02:30" data-i18n-placeholder="clip.endPlaceholder" maxlength="8" autocomplete="off" />
+            </div>
+          </div>
+          <label class="clip-check-row">
+            <input type="checkbox" id="add-sponsorblock" />
+            <span data-i18n="clip.sponsorBlock">Sponsor bölümlerini otomatik kes (SponsorBlock)</span>
+          </label>
+        </div>
+
+        <!-- Direct File Info Strip -->
+        <div id="add-file-info" class="file-probe-strip hidden">
+          <div class="probe-chip">
+            <span class="chip-label" data-i18n="addModal.sizeLabel">Boyut:</span>
+            <strong id="add-probe-size" class="tabular">-</strong>
+          </div>
+          <div class="probe-chip">
+            <span class="chip-label" data-i18n="addModal.rangeLabel">Devam Etme (Range):</span>
+            <strong id="add-probe-range">-</strong>
+          </div>
+          <div class="probe-chip">
+            <span class="chip-label" data-i18n="addModal.typeLabel">Tür:</span>
+            <strong id="add-probe-mime">-</strong>
+          </div>
+        </div>
+
+        <!-- Filename & Category -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="add-filename-input" data-i18n="addModal.filenameLabel">Dosya Adı</label>
+            <input id="add-filename-input" type="text" placeholder="Otomatik algılanacak" data-i18n-placeholder="addModal.filenamePlaceholder" />
+          </div>
+          <div class="form-group">
+            <label for="add-category-select" data-i18n="addModal.categoryLabel">IDM Klasör Kategorisi</label>
+            <select id="add-category-select">
+              <option value="Video" data-i18n="catOpt.Video">Video (Downloads\Video)</option>
+              <option value="Compressed" data-i18n="catOpt.Compressed">Sıkıştırılmış (Downloads\Compressed)</option>
+              <option value="Programs" data-i18n="catOpt.Programs">Programlar (Downloads\Programs)</option>
+              <option value="Documents" data-i18n="catOpt.Documents">Belgeler (Downloads\Documents)</option>
+              <option value="Music" data-i18n="catOpt.Music">Müzik (Downloads\Music)</option>
+              <option value="Images" data-i18n="catOpt.Images">Görseller (Downloads\Images)</option>
+              <option value="Other" data-i18n="catOpt.Other">Diğer (Downloads\Other)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Target Path & Connections -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label data-i18n="addModal.targetPathLabel">Hedef Kayıt Yolu</label>
+            <div class="path-preview-box" id="add-path-preview">Downloads\Other\</div>
+          </div>
+          <div class="form-group" id="add-connections-group">
+            <label for="add-connections-slider">
+              <span data-i18n="addModal.connectionsLabel">Paralel Bağlantı:</span> <strong id="add-connections-val" class="text-blue tabular">8</strong>
+            </label>
+            <div class="slider-wrap">
+              <input id="add-connections-slider" type="range" min="1" max="16" value="8" />
+              <div class="slider-ticks tabular">
+                <span>1</span><span>4</span><span>8</span><span>16</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Priority & Schedule -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="add-priority-select" data-i18n="addModal.priorityLabel">Kuyruk Önceliği</label>
+            <select id="add-priority-select">
+              <option value="high" data-i18n="priority.high">Yüksek</option>
+              <option value="normal" selected data-i18n="priority.normal">Normal</option>
+              <option value="low" data-i18n="priority.low">Düşük</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="clip-check-row" style="margin-bottom:4px;">
+              <input type="checkbox" id="add-schedule-enabled" />
+              <span data-i18n="addModal.scheduleLabel">Zamanlanmış İndirme</span>
+            </label>
+            <input id="add-schedule-at" type="datetime-local" disabled />
+          </div>
+        </div>
+
+        <details class="advanced-details">
+          <summary data-i18n="addModal.advancedHeaders">Gelişmiş HTTP Başlıkları (Referer / Cookie / User-Agent)</summary>
+          <div class="form-row-2 mt-sm">
+            <div class="form-group">
+              <label for="add-referer-input">Referer</label>
+              <input id="add-referer-input" type="text" placeholder="https://..." />
+            </div>
+            <div class="form-group">
+              <label for="add-ua-input">User-Agent</label>
+              <input id="add-ua-input" type="text" placeholder="Varsayılan" data-i18n-placeholder="common.default" />
+            </div>
+          </div>
+          <div class="form-group mt-xs">
+            <label for="add-cookie-input">Cookie</label>
+            <input id="add-cookie-input" type="text" placeholder="session=..." />
+          </div>
+        </details>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close" data-close="modal-add" data-i18n="common.cancel">İptal</button>
+          <div class="footer-right-btns">
+            <button type="button" id="btn-add-queue" class="btn btn-secondary" data-i18n="addModal.queueBtn">Kuyruğa Ekle</button>
+            <button type="submit" id="btn-add-start" class="btn btn-primary-solid" data-i18n="addModal.startBtn">İndirmeyi Başlat</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Batch Grabber -->
+  <div id="modal-batch" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-batch-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>
+          </svg>
+          <h2 id="modal-batch-title" data-i18n="batchModal.title">Toplu İndirme</h2>
+        </div>
+        <button class="icon-btn modal-close" data-close="modal-batch" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="tabs">
+          <button class="tab-btn active" data-batch-tab="urls" data-i18n="batchModal.tabUrls">Çoklu URL Listesi</button>
+          <button class="tab-btn" data-batch-tab="pattern" data-i18n="batchModal.tabPattern">Sayısal Kalıp ([01-10])</button>
+          <button class="tab-btn" data-batch-tab="grabber" data-i18n="batchModal.tabGrabber">LinkGrabber Seçici</button>
+        </div>
+
+        <div id="batch-tab-urls" class="batch-pane">
+          <div class="form-group">
+            <label for="batch-urls-text" data-i18n="batchModal.urlsLabel">Her satıra bir URL yapıştırın</label>
+            <textarea id="batch-urls-text" rows="6" placeholder="https://example.com/dosya1.zip&#10;https://example.com/dosya2.mp4"></textarea>
+          </div>
+          <div id="batch-urls-preview-info" class="muted" style="font-size:11.5px; margin-top:4px;"></div>
+        </div>
+
+        <div id="batch-tab-pattern" class="batch-pane hidden">
+          <div class="form-group">
+            <label for="batch-pattern-input" data-i18n-html="batchModal.patternLabel">Kalıp URL (Örnek: <code>https://cdn.example.com/bolum-[01-12].mp4</code>)</label>
+            <div class="input-with-btn">
+              <input id="batch-pattern-input" type="text" placeholder="https://example.com/part-[01-10].rar" />
+              <button type="button" id="btn-expand-pattern" class="btn btn-secondary" data-i18n="batchModal.previewBtn">Önizle</button>
+            </div>
+          </div>
+          <div class="form-group mt-xs">
+            <label><span data-i18n="batchModal.generatedLabel">Oluşturulan Bağlantılar</span> (<span id="pattern-count" class="tabular">0</span>)</label>
+            <div id="pattern-invalid-info" class="muted hidden" style="font-size:11px; color:#F59E0B; margin-bottom:4px;"></div>
+            <div id="pattern-preview-list" class="pattern-preview-box">Kalıp girip Önizle'ye tıklayın...</div>
+          </div>
+        </div>
+
+        <div id="batch-tab-grabber" class="batch-pane hidden">
+          <div class="form-group">
+            <label for="grabber-source-text" data-i18n="grabber.sourceLabel">Sayfa HTML veya Metin İçeriği Yapıştırın</label>
+            <div class="input-with-btn" style="align-items:flex-start;">
+              <textarea id="grabber-source-text" rows="3" placeholder="https://... veya HTML bağlantı listesi"></textarea>
+              <button type="button" id="btn-grab-links" class="btn btn-secondary" data-i18n="grabber.scanBtn">Bağlantıları Tara</button>
+            </div>
+          </div>
+          <div class="grabber-toolbar">
+            <select id="grabber-cat-filter" class="mini-select">
+              <option value="all" data-i18n="grabber.catAll">Tümü</option>
+              <option value="Video" data-i18n="cat.Video">Video</option>
+              <option value="Compressed" data-i18n="cat.Compressed">Sıkıştırılmış</option>
+              <option value="Documents" data-i18n="cat.Documents">Belgeler</option>
+              <option value="Images" data-i18n="cat.Images">Görseller</option>
+              <option value="Programs" data-i18n="cat.Programs">Programlar</option>
+              <option value="Music" data-i18n="cat.Music">Müzik</option>
+              <option value="Other" data-i18n="cat.Other">Diğer</option>
+            </select>
+            <input id="grabber-search-input" type="search" placeholder="Bağlantılarda ara..." data-i18n-placeholder="grabber.searchPlaceholder" />
+            <label class="clip-check-row" style="white-space:nowrap;">
+              <input type="checkbox" id="grabber-select-all" checked />
+              <span data-i18n="table.selectAll">Tümünü Seç</span> (<span id="grabber-selected-count" class="tabular">0</span>)
+            </label>
+          </div>
+          <div id="grabber-links-list" class="pattern-preview-box grabber-links-box">Bağlantıları taramak için metin veya HTML yapıştırın.</div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="batch-category-select" data-i18n="batchModal.categoryLabel">Kategori</label>
+            <select id="batch-category-select">
+              <option value="" data-i18n="batchModal.catAuto">Otomatik (Dosya Uzantısına Göre)</option>
+              <option value="Video" data-i18n="cat.Video">Video</option>
+              <option value="Compressed" data-i18n="cat.Compressed">Sıkıştırılmış</option>
+              <option value="Programs" data-i18n="cat.Programs">Programlar</option>
+              <option value="Documents" data-i18n="cat.Documents">Belgeler</option>
+              <option value="Music" data-i18n="cat.Music">Müzik</option>
+              <option value="Images" data-i18n="cat.Images">Görseller</option>
+              <option value="Other" data-i18n="cat.Other">Diğer</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="batch-connections-input" data-i18n="batchModal.connectionsLabel">Paralel Bağlantı (1..16)</label>
+            <input id="batch-connections-input" type="number" min="1" max="16" value="8" />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close" data-close="modal-batch" data-i18n="common.giveUp">Vazgeç</button>
+          <button type="button" id="btn-submit-batch" class="btn btn-primary-solid" data-i18n="batchModal.submitBtn">Toplu İndirmeyi Başlat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Settings & Extension Setup -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+          <h2 id="modal-settings-title" data-i18n="settings.title">Ayarlar &amp; Eklenti Kurulumu</h2>
+        </div>
+        <button class="icon-btn modal-close" data-close="modal-settings" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="tabs">
+          <button class="tab-btn active" data-settings-tab="general" data-i18n="settings.tabGeneral">Genel &amp; Motor</button>
+          <button class="tab-btn" data-settings-tab="network" data-i18n="settings.tabNetwork">Ağ &amp; Proxy</button>
+          <button class="tab-btn" data-settings-tab="categories" data-i18n="settings.tabCategories">Kategoriler &amp; Uzantılar</button>
+          <button class="tab-btn" data-settings-tab="extensions" data-i18n="settings.tabExtensions">Tarayıcı Eklentisi</button>
+          <button class="tab-btn" data-settings-tab="media" data-i18n="settings.tabMedia">Medya &amp; yt-dlp</button>
+        </div>
+
+        <!-- Settings Tab 1: General & Engine -->
+        <div id="settings-pane-general" class="settings-pane">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="set-language" data-i18n="settings.language">Arayüz Dili</label>
+              <select id="set-language">
+                <option value="tr">Türkçe (TR)</option>
+                <option value="en">English (EN)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="set-collision" data-i18n="settings.collisionLabel">Dosya Çakışma Politikası</label>
+              <select id="set-collision">
+                <option value="rename" data-i18n="settings.collisionRename">Otomatik Yeniden Adlandır — dosya (1).uzantı</option>
+                <option value="overwrite" data-i18n="settings.collisionOverwrite">Mevcut Dosyanın Üzerine Yaz</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group mt-sm">
+            <label data-i18n="settings.accentThemeLabel">Görünüm Teması</label>
+            <div class="settings-theme-grid" id="settings-theme-picker">
+              <button type="button" class="theme-mini-card active" data-accent-theme="obsidian-aurora">
+                <span class="tmc-chrome tmc-obsidian-aurora"><span class="tmc-sb"></span><span class="tmc-body"><span class="tmc-bar"></span><span class="tmc-line"></span></span></span>
+                <span class="tmc-name">Obsidian Aurora</span>
+              </button>
+              <button type="button" class="theme-mini-card" data-accent-theme="nordic-glacier">
+                <span class="tmc-chrome tmc-nordic-glacier"><span class="tmc-sb"></span><span class="tmc-body"><span class="tmc-bar"></span><span class="tmc-line"></span></span></span>
+                <span class="tmc-name">Nordic Glacier</span>
+              </button>
+              <button type="button" class="theme-mini-card" data-accent-theme="solaris-dusk">
+                <span class="tmc-chrome tmc-solaris-dusk"><span class="tmc-sb"></span><span class="tmc-body"><span class="tmc-bar"></span><span class="tmc-line"></span></span></span>
+                <span class="tmc-name">Solaris Dusk</span>
+              </button>
+              <button type="button" class="theme-mini-card" data-accent-theme="velvet-prism">
+                <span class="tmc-chrome tmc-velvet-prism"><span class="tmc-sb"></span><span class="tmc-body"><span class="tmc-bar"></span><span class="tmc-line"></span></span></span>
+                <span class="tmc-name">Velvet Prism</span>
+              </button>
+              <button type="button" class="theme-mini-card" data-accent-theme="titanium-pro">
+                <span class="tmc-chrome tmc-titanium-pro"><span class="tmc-sb"></span><span class="tmc-body"><span class="tmc-bar"></span><span class="tmc-line"></span></span></span>
+                <span class="tmc-name">Titanium Pro</span>
+              </button>
+              <button type="button" class="theme-mini-card" data-accent-theme="daylight-pearl">
+                <span class="tmc-chrome tmc-daylight-pearl"><span class="tmc-sb"></span><span class="tmc-body"><span class="tmc-bar"></span><span class="tmc-line"></span></span></span>
+                <span class="tmc-name">Daylight Pearl</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group mt-sm">
+            <label for="set-base-dir" data-i18n="settings.baseDirLabel">Ana İndirme Klasörü</label>
+            <div class="input-with-btn">
+              <input id="set-base-dir" type="text" placeholder="Downloads" />
+              <button type="button" id="btn-open-base-dir" class="btn btn-secondary" data-open-target="baseDownloadDir" data-i18n="settings.openFolder">Klasörü Aç</button>
+            </div>
+          </div>
+
+          <div class="form-row-3 mt-sm">
+            <div class="form-group">
+              <label for="set-default-conn" data-i18n="settings.defaultConnLabel">Varsayılan Paralel Bağlantı</label>
+              <input id="set-default-conn" type="number" min="1" max="16" value="8" />
+            </div>
+            <div class="form-group">
+              <label for="set-max-concurrent" data-i18n="settings.maxConcurrentLabel">Aynı Anda Aktif İndirme</label>
+              <input id="set-max-concurrent" type="number" min="1" max="10" value="3" />
+            </div>
+            <div class="form-group">
+              <label for="set-speed-limit" data-i18n="settings.speedLimitLabel">Küresel Hız Limiti (KB/s, 0 = Limitsiz)</label>
+              <input id="set-speed-limit" type="number" min="0" step="128" value="0" />
+            </div>
+          </div>
+
+          <div class="settings-toggles-grid mt-sm">
+            <div class="toggle-card">
+              <div>
+                <strong data-i18n="settings.launchOnStartup">Windows ile Otomatik Başlat</strong>
+                <p class="muted" data-i18n="settings.launchOnStartupDesc">Bilgisayar açıldığında Siphra arka planda (sistem tepsisinde) otomatik başlar.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="set-launch-startup" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-card">
+              <div>
+                <strong data-i18n="settings.clipboard">Pano İzleme (Clipboard Monitor)</strong>
+                <p class="muted" data-i18n="settings.clipboardDesc">Kopyalanan indirme bağlantılarını pencere odaklandığında yakalar.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="set-clipboard-monitor" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-card">
+              <div>
+                <strong data-i18n="settings.autoExtract">ZIP Arşivlerini Otomatik Çıkar</strong>
+                <p class="muted" data-i18n="settings.autoExtractDesc">Tamamlanan .zip arşivlerini Zip-Slip korumalı olarak klasöre açar.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="set-auto-extract" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-card">
+              <div>
+                <strong data-i18n="settings.soundNotify">İndirme Bitince Ses Çal</strong>
+                <p class="muted" data-i18n="settings.soundNotifyDesc">Dosya tamamlandığında hafif bir bildirim sesi çalar.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="set-sound-notify" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-card">
+              <div>
+                <strong data-i18n="settings.desktopNotify">Masaüstü Bildirimi Göster</strong>
+                <p class="muted" data-i18n="settings.desktopNotifyDesc">Arka planda tamamlanan indirmeler için sistem bildirimi gösterir.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="set-desktop-notify" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="clip-box mt-sm">
+            <div class="clip-box-head">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="clip-box-title" data-i18n="settings.schedulerTitle">Zamanlayıcı / Çalışma Penceresi</span>
+                <span id="set-scheduler-status-badge" class="meta-badge hidden"></span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="set-scheduler-enabled" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="set-scheduler-start" data-i18n="settings.schedulerStart">Başlangıç Saati</label>
+                <input id="set-scheduler-start" type="time" value="01:00" />
+              </div>
+              <div class="form-group">
+                <label for="set-scheduler-end" data-i18n="settings.schedulerEnd">Bitiş Saati</label>
+                <input id="set-scheduler-end" type="time" value="08:00" />
+              </div>
+            </div>
+            <label class="clip-check-row">
+              <input type="checkbox" id="set-scheduler-autostop" />
+              <span data-i18n="settings.schedulerAutoStop">Çalışma penceresi dışında aktif indirmeleri otomatik duraklat</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Settings Tab 2: Network & Proxy -->
+        <div id="settings-pane-network" class="settings-pane hidden">
+          <div class="form-group">
+            <label for="set-proxy-url" data-i18n="settings.proxy">Proxy Adresi (HTTP / SOCKS5)</label>
+            <input id="set-proxy-url" type="text" placeholder="http://127.0.0.1:8080 | socks5://127.0.0.1:1080" autocomplete="off" />
+          </div>
+
+          <div class="form-row-2 mt-sm">
+            <div class="form-group">
+              <label for="set-connect-timeout" data-i18n="settings.connectTimeoutLabel">Bağlantı Zaman Aşımı (sn)</label>
+              <input id="set-connect-timeout" type="number" min="3" max="300" value="15" />
+            </div>
+            <div class="form-group">
+              <label for="set-max-retries" data-i18n="settings.maxRetriesLabel">Maks. Yeniden Deneme</label>
+              <input id="set-max-retries" type="number" min="0" max="20" value="4" />
+            </div>
+          </div>
+
+          <div class="form-group mt-sm">
+            <label for="set-user-agent" data-i18n="settings.userAgentLabel">Özel User-Agent</label>
+            <input id="set-user-agent" type="text" placeholder="Varsayılan tarayıcı" data-i18n-placeholder="settings.userAgentPlaceholder" autocomplete="off" />
+          </div>
+        </div>
+
+        <!-- Settings Tab 3: Categories & File Types -->
+        <div id="settings-pane-categories" class="settings-pane hidden">
+          <div class="cat-settings-toolbar">
+            <span class="muted" data-i18n="settings.categoriesHint">Her kategori için hedef klasör ve virgülle ayrılmış dosya uzantılarını düzenleyin.</span>
+            <button type="button" id="btn-reset-categories" class="btn btn-xs btn-ghost" data-i18n="settings.resetCategories">Varsayılanlara Sıfırla</button>
+          </div>
+          <div id="settings-categories-list" class="cat-settings-list mt-xs"></div>
+
+          <div class="cat-settings-toolbar mt-sm" style="border-top:1px solid var(--border-hairline); padding-top:10px;">
+            <strong style="font-size:12px;" data-i18n="settings.customRulesTitle">Siteye / Uzantıya Özel Kategori Kuralları</strong>
+            <button type="button" id="btn-add-custom-rule" class="btn btn-xs btn-secondary" data-i18n="settings.addCustomRule">+ Kural Ekle</button>
+          </div>
+          <div id="settings-custom-rules-list" class="cat-settings-list mt-xs"></div>
+        </div>
+
+        <!-- Settings Tab 4: Browser Extension -->
+        <div id="settings-pane-extensions" class="settings-pane hidden">
+          <div class="paired-clients-section">
+            <div class="paired-clients-head">
+              <div class="paired-clients-title-wrap">
+                <strong data-i18n="settings.pairedTitle">Eşleştirilmiş Tarayıcı Eklentileri</strong>
+                <span id="settings-paired-count" class="meta-badge tabular">0</span>
+                <span id="settings-autopair-badge" class="guide-pill-recommended" data-i18n="ob.zeroClickBadge">Eşleştirme</span>
+              </div>
+              <button type="button" id="btn-refresh-paired-clients" class="btn btn-xs btn-secondary" data-i18n="extModal.refresh">Yenile</button>
+            </div>
+            <div id="settings-paired-clients-list" class="paired-clients-list"></div>
+          </div>
+
+          <div class="ext-guide-grid mt-sm">
+            <div class="guide-card">
+              <div class="guide-card-head">
+                <span class="guide-badge">Zen Browser / Firefox</span>
+                <span class="guide-pill-recommended" data-i18n="settings.signedXpiBadge">Resmi İmzalı .XPI</span>
+              </div>
+              <ol class="guide-steps">
+                <li data-i18n-html="settings.zenStep1">Aşağıdaki <strong>Klasörü Aç</strong> butonuyla eklenti paket klasörünü açın.</li>
+                <li data-i18n-html="settings.zenStep2"><code>siphra-firefox-zen.xpi</code> dosyasını açık Zen Browser / Firefox penceresinin üzerine <strong>sürükleyip bırakın</strong> (veya <code>about:addons</code> menüsünden dosyadan yükleyin).</li>
+                <li data-i18n-html="settings.zenStep3">Açılan onay penceresinde <strong>Ekle</strong> butonuna tıklayın — eklenti kalıcı olarak kurulur.</li>
+              </ol>
+              <div class="copy-path-box">
+                <code id="path-zen-xpi">extensions\dist\siphra-firefox-zen.xpi</code>
+                <div class="copy-path-actions">
+                  <button type="button" id="btn-open-dist-folder" class="btn btn-xs btn-secondary" data-open-target="signedXpiPath" data-i18n="settings.openFolder">Klasörü Aç</button>
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="path-zen-xpi" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+              <details class="advanced-details">
+                <summary data-i18n="settings.zenDevFallback">Geliştirici Modu (about:debugging + manifest)</summary>
+                <div class="copy-path-box mt-xs">
+                  <code id="path-zen-debug-url">about:debugging#/runtime/this-firefox</code>
+                  <div class="copy-path-actions">
+                    <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="path-zen-debug-url" data-i18n="common.copy">Kopyala</button>
+                  </div>
+                </div>
+                <div class="copy-path-box mt-xs">
+                  <code id="path-zen-ext">extensions\firefox-zen\manifest.json</code>
+                  <div class="copy-path-actions">
+                    <button type="button" class="btn btn-xs btn-secondary" data-open-target="firefoxZenDir" data-i18n="settings.openFolder">Klasörü Aç</button>
+                    <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="path-zen-ext" data-i18n="common.copy">Kopyala</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="guide-card">
+              <div class="guide-card-head">
+                <span class="guide-badge">Chrome / Edge / Brave</span>
+                <span class="muted">Manifest V3</span>
+              </div>
+              <ol class="guide-steps">
+                <li data-i18n-html="settings.chromeStep1">Adres çubuğuna <code>chrome://extensions</code> veya <code>edge://extensions</code> yazın.</li>
+                <li data-i18n-html="settings.chromeStep2">Sağ üstten <strong>Geliştirici modu</strong> anahtarını açın.</li>
+                <li data-i18n-html="settings.chromeStep3"><strong>Paketlenmemiş öğe yükle</strong> ile aşağıdaki klasörü seçin:</li>
+              </ol>
+              <div class="copy-path-box">
+                <code id="path-chrome-url">chrome://extensions</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="path-chrome-url" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+              <div class="copy-path-box">
+                <code id="path-chrome-ext">extensions\chromium</code>
+                <div class="copy-path-actions">
+                  <button type="button" id="btn-open-chromium-folder" class="btn btn-xs btn-secondary" data-open-target="chromiumDir" data-i18n="settings.openFolder">Klasörü Aç</button>
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="path-chrome-ext" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+              <div class="copy-path-box mt-xs">
+                <code id="path-chrome-zip">extensions\dist\siphra-chromium.zip</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="path-chrome-zip">.ZIP</button>
+                </div>
+              </div>
+              <p class="guide-note" data-i18n-html="settings.chromeNote">
+                Köprü adresi: <code>http://127.0.0.1:45780</code> üzerinden Siphra masaüstü motoru ile doğrudan haberleşir.
+              </p>
+            </div>
+          </div>
+
+          <div class="toggle-card mt-sm">
+            <div>
+              <strong data-i18n="settings.autoCaptureTitle">Tarayıcı İndirmelerini Otomatik Yakala</strong>
+              <p class="muted" data-i18n="settings.autoCaptureDesc">Zen Browser veya Chromium indirmelerini otomatik aktarır.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="set-auto-capture" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="bridge-test-bar mt-sm">
+            <div>
+              <strong data-i18n="settings.bridgeStatusLabel">Yerel Köprü Durumu:</strong>
+              <span id="ext-bridge-test-result" class="muted" data-i18n="settings.bridgeReady">http://127.0.0.1:45780/api/health hazır</span>
+            </div>
+            <button type="button" id="btn-test-bridge" class="btn btn-xs btn-secondary" data-i18n="settings.testBridgeBtn">Bağlantıyı Test Et</button>
+          </div>
+
+          <div class="bridge-test-bar mt-sm">
+            <div>
+              <strong data-i18n="settings.pairCodeLabel">Eklenti Eşleştirme Kodu:</strong>
+              <code id="ext-pair-code-display" class="muted">-</code>
+            </div>
+            <button type="button" id="btn-generate-pair-code" class="btn btn-xs btn-secondary" data-i18n="settings.generatePairCode">Kod Üret</button>
+          </div>
+        </div>
+
+        <!-- Settings Tab 5: Media & yt-dlp -->
+        <div id="settings-pane-media" class="settings-pane hidden">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="set-default-media-quality" data-i18n="settings.defaultMediaQualityLabel">Varsayılan Medya Kalitesi</label>
+              <select id="set-default-media-quality">
+                <option value="best" data-i18n="settings.qualityBest">En İyi Kalite (Otomatik)</option>
+                <option value="2160p">4K (2160p)</option>
+                <option value="1440p">2K (1440p)</option>
+                <option value="1080p">Full HD (1080p)</option>
+                <option value="720p">HD (720p)</option>
+                <option value="480p">SD (480p)</option>
+                <option value="audio-mp3" data-i18n="settings.qualityMp3">Sadece Ses (MP3 320k)</option>
+                <option value="audio-m4a" data-i18n="settings.qualityM4a">Sadece Ses (M4A)</option>
+              </select>
+            </div>
+            <div class="toggle-card">
+              <div>
+                <strong data-i18n="settings.defaultSponsorBlockLabel">Varsayılan SponsorBlock</strong>
+                <p class="muted" data-i18n="settings.defaultSponsorBlockDesc">Yeni medya indirmelerinde sponsor kesme seçeneğini otomatik açar.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="set-default-sponsorblock" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="media-engine-status-grid mt-sm">
+            <div class="engine-info-card">
+              <h4 data-i18n="settings.ytdlpTitle">yt-dlp Video Motoru</h4>
+              <p id="media-ytdlp-info" class="muted" data-i18n="settings.checking">Kontrol ediliyor...</p>
+              <button type="button" id="btn-update-ytdlp" class="btn btn-sm btn-secondary mt-sm" data-i18n="settings.updateYtdlpBtn">yt-dlp Güncelle / Kur</button>
+            </div>
+            <div class="engine-info-card">
+              <h4 data-i18n="settings.ffmpegTitle">FFmpeg Medya Birleştirici</h4>
+              <p id="media-ffmpeg-info" class="muted" data-i18n="settings.checking">Kontrol ediliyor...</p>
+              <p class="muted mt-sm" data-i18n-html="settings.ffmpegDesc">YouTube 4K/1080p DASH akışlarını ve <code>.m3u8</code> HLS videolarını kayıpsız MP4/MP3 olarak birleştirir.</p>
+            </div>
+          </div>
+
+          <div id="about-siphra-strip" class="about-strip mt-sm">
+            <div>
+              <strong>Siphra v0.1.0-alpha.1 · Alpha</strong>
+              <span class="muted" style="margin-left:8px;">MIT License · Node.js + WebView2 + yt-dlp + FFmpeg</span>
+            </div>
+            <button type="button" hidden id="btn-replay-onboarding" data-i18n="topbar.onboarding">Kurulum Turu</button>
+            <button type="button" id="btn-shortcuts" class="btn btn-xs btn-secondary" title="Klavye Kısayolları (?)" data-i18n-title="topbar.shortcutsTitle" aria-label="Klavye Kısayolları" data-i18n-aria="topbar.shortcutsTitle" data-i18n="topbar.shortcutsTitle">Klavye Kısayolları</button>
+            <button type="button" id="btn-settings-replay-onboarding" class="btn btn-xs btn-secondary" data-i18n="topbar.onboarding">Kurulum &amp; Tur</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer modal-footer-bar">
+        <button type="button" class="btn btn-ghost modal-close" data-close="modal-settings" data-i18n="common.close">Kapat</button>
+        <button type="button" id="btn-save-settings" class="btn btn-primary-solid" data-i18n="settings.saveBtn">Ayarları Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Confirm / Refresh URL -->
+  <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="confirm-title" data-i18n="common.confirm">Onay</h2>
+        <button class="icon-btn modal-close" data-close="modal-confirm" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message"></p>
+        <div id="confirm-input-wrap" class="form-group hidden mt-sm">
+          <label for="confirm-url-input" data-i18n="confirm.newUrlLabel">Yeni İndirme Adresi (URL)</label>
+          <input id="confirm-url-input" type="url" placeholder="https://..." />
+        </div>
+      </div>
+      <div class="modal-footer" id="confirm-footer"></div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Instant Wi-Fi Phone Transfer (Local QR) -->
+  <div id="modal-share" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-share-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#8FD3E8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4v4h-4z"/><path d="M14 20h3"/>
+          </svg>
+          <h2 id="modal-share-title" data-i18n="share.title">Wi-Fi ile Telefona Gönder</h2>
+        </div>
+        <button class="icon-btn modal-close" data-close="modal-share" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="share-meta-row">
+          <strong id="share-filename" class="share-filename">-</strong>
+          <span id="share-filesize" class="muted tabular">-</span>
+        </div>
+        <div id="share-qr-wrap" class="share-qr-frame"></div>
+        <p class="muted share-hint" data-i18n="share.hint">Telefonunuz aynı Wi-Fi ağındayken kamerayla okutun. Bağlantı yalnızca bu dosya için geçerlidir.</p>
+        <div class="copy-path-box mt-xs">
+          <code id="share-url-code">-</code>
+          <button type="button" id="btn-copy-share-url" class="btn btn-xs btn-secondary" data-i18n="common.copy">Kopyala</button>
+        </div>
+        <div class="share-countdown-row mt-sm">
+          <span class="muted" data-i18n="share.expiresIn">Kalan süre:</span>
+          <strong id="share-countdown" class="tabular">10:00</strong>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost modal-close" data-close="modal-share" data-i18n="common.close">Kapat</button>
+        <button type="button" id="btn-stop-share" class="btn btn-danger" data-i18n="share.stop">Paylaşımı Durdur</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: Admin Session Token Login (for external browser sessions) -->
+  <div id="modal-auth" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-auth-title" data-i18n="auth.title">Yönetici Oturumu Doğrulama</h2>
+        <button class="icon-btn modal-close" data-close="modal-auth" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" data-i18n="auth.desc">Devam etmek için Siphra yönetici erişim anahtarını (X-Siphra-Token) girin.</p>
+        <div class="form-group mt-sm">
+          <label for="auth-token-input" data-i18n="auth.tokenLabel">Erişim Anahtarı (Token)</label>
+          <input id="auth-token-input" type="password" placeholder="X-Siphra-Token" autocomplete="off" />
+        </div>
+        <div id="auth-error-msg" class="text-red hidden" style="font-size:11.5px; margin-top:6px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost modal-close" data-close="modal-auth" data-i18n="common.close">Kapat</button>
+        <button type="button" id="btn-auth-submit" class="btn btn-primary-solid" data-i18n="auth.submit">Oturumu Aç</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 7: Keyboard Shortcuts -->
+  <div id="modal-shortcuts" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-shortcuts-title">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--accent-primary)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h4M18 13h.01"/>
+          </svg>
+          <h2 id="modal-shortcuts-title" data-i18n="shortcuts.title">Klavye Kısayolları</h2>
+        </div>
+        <button class="icon-btn modal-close" data-close="modal-shortcuts" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-grid">
+          <div class="shortcut-row"><span data-i18n="shortcuts.newDownload">Yeni İndirme Ekle</span><span class="shortcut-keys"><kbd>N</kbd> / <kbd>Ctrl+N</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.batch">Toplu İndirme / LinkGrabber</span><span class="shortcut-keys"><kbd>B</kbd> / <kbd>Ctrl+B</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.pauseResume">Seçili İndirmeyi Duraklat / Başlat</span><span class="shortcut-keys"><kbd>Space</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.delete">Seçili İndirmeleri Sil</span><span class="shortcut-keys"><kbd>Del</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.search">Arama Kutusuna Odaklan</span><span class="shortcut-keys"><kbd>Ctrl+F</kbd> / <kbd>/</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.categories">IDM Klasör Kategorileri</span><span class="shortcut-keys"><kbd>1</kbd> – <kbd>7</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.allDownloads">Tüm İndirmeler Görünümü</span><span class="shortcut-keys"><kbd>0</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.help">Kısayol Penceresini Aç / Kapat</span><span class="shortcut-keys"><kbd>?</kbd></span></div>
+          <div class="shortcut-row"><span data-i18n="shortcuts.escape">Pencereleri / Menüyü Kapat</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="muted" style="font-size:11.5px;" data-i18n="shortcuts.hint">Metin kutuları dışındayken tek tuş kısayolları aktiftir.</span>
+        <button type="button" class="btn btn-primary-solid modal-close" data-close="modal-shortcuts" data-i18n="common.close">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 8: Extension Pairing Status & Quick Setup -->
+  <div id="modal-ext-status" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ext-status-title">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--accent-primary)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>
+          </svg>
+          <h2 id="modal-ext-status-title" data-i18n="extModal.title">Eklenti Durumu &amp; Hızlı Kurulum</h2>
+        </div>
+        <button class="icon-btn modal-close" data-close="modal-ext-status" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="ext-status-summary-bar">
+          <div class="ext-summary-left">
+            <span class="ob-live-pulse" id="ext-modal-bridge-pulse"></span>
+            <div>
+              <strong id="ext-modal-bridge-label" data-i18n="ob.bridgeOnline">Yerel motor çevrimiçi</strong>
+              <div class="muted" style="font-size:11.5px;" data-i18n="ob.bridgeAutoPairDesc">Manuel bağlantı için Ayarlar bölümünden kod alın.</div>
+            </div>
+          </div>
+          <div class="ext-summary-right">
+            <span id="ext-modal-autopair-badge" class="guide-pill-recommended" data-i18n="ob.zeroClickBadge">Eşleştirme</span>
+            <span id="ext-modal-paired-count" class="meta-badge tabular">0</span>
+            <button type="button" id="btn-ext-modal-refresh" class="btn btn-xs btn-secondary" data-i18n="extModal.refresh">Yenile</button>
+          </div>
+        </div>
+
+        <div class="paired-clients-section">
+          <div class="paired-clients-head">
+            <strong data-i18n="extModal.pairedTitle">Canlı Eşleştirilmiş Tarayıcılar</strong>
+          </div>
+          <div id="ext-modal-clients-list" class="paired-clients-list"></div>
+        </div>
+
+        <div class="ext-guide-grid">
+          <div class="guide-card">
+            <div class="guide-card-head">
+              <span class="guide-badge" data-i18n="extModal.zenTitle">Zen Browser / Firefox</span>
+              <span class="guide-pill-recommended" data-i18n="ob.zeroClickBadge">Eşleştirme</span>
+            </div>
+            <div class="ext-quick-row">
+              <span class="ext-quick-label" data-i18n="extModal.zenDebugHint">Hata Ayıklama Sayfası (Geçici Yükleme)</span>
+              <div class="copy-path-box">
+                <code id="ext-modal-zen-debug">about:debugging#/runtime/this-firefox</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-primary-solid copy-btn" data-copy-target="ext-modal-zen-debug" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+            </div>
+            <div class="ext-quick-row">
+              <span class="ext-quick-label" data-i18n="extModal.zenManifestHint">Manifest Dosyası (Geliştirici Kurulumu)</span>
+              <div class="copy-path-box">
+                <code id="ext-modal-zen-manifest">extensions\firefox-zen\manifest.json</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-secondary" data-open-target="firefoxZenDir" data-i18n="settings.openFolder">Klasörü Aç</button>
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="ext-modal-zen-manifest" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+            </div>
+            <div class="ext-quick-row">
+              <span class="ext-quick-label" data-i18n="extModal.zenXpiHint">Kalıcı .XPI Paketi (Sürükle &amp; Bırak)</span>
+              <div class="copy-path-box">
+                <code id="ext-modal-zen-xpi">extensions\dist\siphra-firefox-zen.xpi</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-secondary" data-open-target="signedXpiPath" data-i18n="settings.openFolder">Klasörü Aç</button>
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="ext-modal-zen-xpi" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="guide-card">
+            <div class="guide-card-head">
+              <span class="guide-badge" data-i18n="extModal.chromeTitle">Chromium (Chrome / Edge / Brave)</span>
+              <span class="muted">Manifest V3</span>
+            </div>
+            <div class="ext-quick-row">
+              <span class="ext-quick-label" data-i18n="extModal.chromeUrlHint">Uzantılar Sayfası</span>
+              <div class="copy-path-box">
+                <code id="ext-modal-chrome-url">chrome://extensions</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-primary-solid copy-btn" data-copy-target="ext-modal-chrome-url" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+            </div>
+            <div class="ext-quick-row">
+              <span class="ext-quick-label" data-i18n="extModal.chromeDirHint">Paketlenmemiş Eklenti Klasörü (Geliştirici Modu)</span>
+              <div class="copy-path-box">
+                <code id="ext-modal-chrome-dir">extensions\chromium</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-secondary" data-open-target="chromiumDir" data-i18n="settings.openFolder">Klasörü Aç</button>
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="ext-modal-chrome-dir" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+            </div>
+            <div class="ext-quick-row">
+              <span class="ext-quick-label" data-i18n="extModal.chromeZipHint">Dağıtım .ZIP Paketi</span>
+              <div class="copy-path-box">
+                <code id="ext-modal-chrome-zip">extensions\dist\siphra-chromium.zip</code>
+                <div class="copy-path-actions">
+                  <button type="button" class="btn btn-xs btn-secondary copy-btn" data-copy-target="ext-modal-chrome-zip" data-i18n="common.copy">Kopyala</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer modal-footer-bar">
+        <button type="button" id="btn-ext-modal-open-settings" class="btn btn-secondary" data-i18n="extModal.openSettings">Eklenti Ayarlarını Aç</button>
+        <button type="button" class="btn btn-primary-solid modal-close" data-close="modal-ext-status" data-i18n="common.close">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Setup tour -->
+  <div id="onboarding-overlay" class="ob-overlay hidden" role="dialog" aria-modal="true" aria-label="Siphra Kurulum Turu">
+    <div class="ob-backdrop-grid" aria-hidden="true"></div>
+
+    <div id="ob-phase-wizard" class="ob-shell">
+      <!-- Top Command Bar -->
+      <header class="ob-topbar">
+        <div class="ob-brand-lockup">
+          <svg class="brand-svg" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path stroke="#ECEEF3" d="M4 6.5l8 5.5 8-5.5"/><path stroke="#8FD3E8" d="M4 12.5l8 5.5 8-5.5"/></svg>
+          <span class="ob-wordmark">SIPHRA</span>
+          <span class="ob-build-tag tabular">v0.1.0-alpha.1 · Alpha</span>
+        </div>
+
+        <nav class="ob-step-tabs" id="ob-stepper" role="tablist" aria-label="Kurulum Adımları">
+          <button type="button" class="ob-step-tab active" data-ob-goto="1" role="tab" aria-selected="true">
+            <kbd class="ob-kbd">1</kbd>
+            <span data-i18n="ob.tab1">Motor</span>
+          </button>
+          <button type="button" class="ob-step-tab" data-ob-goto="2" role="tab" aria-selected="false">
+            <kbd class="ob-kbd">2</kbd>
+            <span data-i18n="ob.tab2">Klasörler</span>
+          </button>
+          <button type="button" class="ob-step-tab" data-ob-goto="3" role="tab" aria-selected="false">
+            <kbd class="ob-kbd">3</kbd>
+            <span data-i18n="ob.tab3">Tarayıcı</span>
+          </button>
+          <button type="button" class="ob-step-tab" data-ob-goto="4" role="tab" aria-selected="false">
+            <kbd class="ob-kbd">4</kbd>
+            <span data-i18n="ob.tab4">Özet</span>
+          </button>
+        </nav>
+
+        <div class="ob-topbar-right">
+          <div class="ob-lang-switch" id="ob-lang-segmented" role="group" aria-label="Dil">
+            <button type="button" class="ob-lang-btn active" data-ob-lang="tr">TR</button>
+            <button type="button" class="ob-lang-btn" data-ob-lang="en">EN</button>
+          </div>
+          <button type="button" id="ob-skip-btn" class="ob-dismiss-btn" title="Kapat (Esc)">
+            <span data-i18n="ob.skip">Atla</span>
+            <kbd class="ob-kbd">Esc</kbd>
+          </button>
+        </div>
+      </header>
+
+      <!-- Hairline Progress Track -->
+      <div class="ob-progress-line" aria-hidden="true">
+        <div id="ob-progress-fill" class="ob-progress-fill" style="transform: scaleX(0.25);"></div>
+      </div>
+
+      <!-- Interactive Telemetry Stage -->
+      <div class="ob-stage">
+        <!-- Step 1: Mimari & 16-Kanal Motor -->
+        <section class="ob-step-card active" data-ob-step="1">
+          <div class="ob-step-head ob-stagger-1">
+            <div class="ob-eyebrow-row">
+              <span class="ob-eyebrow tabular" data-i18n="ob.step1Tag">01 / 04 · BAĞLANTILAR</span>
+              <span class="ob-metric-chip tabular" data-i18n="ob.preview">Etkileşimli önizleme</span>
+            </div>
+            <h2 data-i18n="ob.step1Title">İndirme kanalları işi nasıl paylaşır?</h2>
+            <p class="ob-lead" data-i18n="ob.step1Desc">Bu örnekte 04 numaralı kanal işini bitirince 11’in kalan verisinin yarısını devralır. Profil seçmezseniz mevcut ayarlarınız korunur.</p>
+          </div>
+
+          <div class="ob-engine-controls ob-stagger-2">
+            <div class="ob-seg-control" id="ob-profile-grid" role="group" aria-label="Motor Profili">
+              <button type="button" class="ob-seg-opt" data-ob-profile="standard">
+                <span data-i18n="ob.profStandard">Standart</span>
+                <span class="ob-opt-meta tabular">8x</span>
+              </button>
+              <button type="button" class="ob-seg-opt" data-ob-profile="turbo">
+                <span data-i18n="ob.profTurbo">Turbo</span>
+                <span class="ob-opt-meta tabular">16x</span>
+              </button>
+              <button type="button" class="ob-seg-opt" data-ob-profile="gaming">
+                <span data-i18n="ob.profGaming">Sınırlı</span>
+                <span class="ob-opt-meta tabular">4x · 10 MB/s</span>
+              </button>
+            </div>
+            <button type="button" id="ob-btn-sim-burst" aria-controls="ob-seg-bars" class="ob-action-btn">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"/>
+              </svg>
+              <span data-i18n="ob.simBtn">Devri göster</span>
+            </button>
+          </div>
+
+          <div class="ob-telemetry-deck ob-stagger-3">
+            <div class="ob-kpi-strip">
+              <div class="ob-kpi-cell">
+                <span class="ob-kpi-label" data-i18n="ob.kpiSpeed">İLERLEME</span>
+                <strong id="ob-demo-speed" class="ob-kpi-val tabular">—</strong>
+              </div>
+              <div class="ob-kpi-cell">
+                <span class="ob-kpi-label" data-i18n="ob.kpiTtfb">DEVREDEN</span>
+                <strong id="ob-demo-ttfb" class="ob-kpi-val ob-val-green tabular">—</strong>
+              </div>
+              <div class="ob-kpi-cell">
+                <span class="ob-kpi-label" data-i18n="ob.kpiSteal">DEVRALAN</span>
+                <strong id="ob-demo-steal-pill" class="ob-kpi-val ob-val-accent tabular">04</strong>
+              </div>
+              <div class="ob-kpi-cell">
+                <span class="ob-kpi-label" data-i18n="ob.kpiLanes">KANAL</span>
+                <strong id="ob-demo-lanes" class="ob-kpi-val tabular">16</strong>
+              </div>
+            </div>
+            <div id="ob-seg-bars" class="stream-host" aria-hidden="true"></div>
+          </div>
+        </section>
+
+        <!-- Step 2: Akıllı Klasör & Kategori Haritası -->
+        <section class="ob-step-card hidden" data-ob-step="2">
+          <div class="ob-step-head ob-stagger-1">
+            <div class="ob-eyebrow-row">
+              <span class="ob-eyebrow tabular" data-i18n="ob.step2Tag">02 / 04 · AKILLI KLASÖR &amp; KATEGORİ HARİTASI</span>
+              <span class="ob-metric-chip tabular" data-i18n="ob.autoSortBadge">OTOMATİK SINIFLANDIRMA</span>
+            </div>
+            <h2 data-i18n="ob.step2Title">Dosyalar nereye kaydedilsin?</h2>
+            <p class="ob-lead" data-i18n="ob.step2Desc">Bir dosya uzantısının üzerine gelin veya tıklayın; Siphra'nın dosyayı hangi klasöre yönlendirdiğini canlı görün.</p>
+          </div>
+
+          <div class="ob-chip-inspector ob-stagger-2">
+            <div class="ob-ext-chips" id="ob-ext-chips" role="group" aria-label="Uzantı Örnekleri">
+              <button type="button" class="ob-ext-chip active" data-ext-cat="compressed" data-ext-sample="release.zip">.zip</button>
+              <button type="button" class="ob-ext-chip" data-ext-cat="video" data-ext-sample="keynote-4k.mp4">.mp4</button>
+              <button type="button" class="ob-ext-chip" data-ext-cat="programs" data-ext-sample="siphra-setup.exe">.exe</button>
+              <button type="button" class="ob-ext-chip" data-ext-cat="documents" data-ext-sample="architecture.pdf">.pdf</button>
+              <button type="button" class="ob-ext-chip" data-ext-cat="music" data-ext-sample="soundtrack-320k.mp3">.mp3</button>
+              <button type="button" class="ob-ext-chip" data-ext-cat="images" data-ext-sample="wireframe-grid.png">.png</button>
+              <button type="button" class="ob-ext-chip" data-ext-cat="video" data-ext-sample="stream-master.m3u8">.m3u8</button>
+              <button type="button" class="ob-ext-chip" data-ext-cat="compressed" data-ext-sample="backup-assets.7z">.7z</button>
+            </div>
+            <div class="ob-route-bar tabular">
+              <span class="ob-route-tag" data-i18n="ob.routeLabel">ROTA</span>
+              <code id="ob-route-preview">release.zip  →  Downloads\Compressed\release.zip</code>
+            </div>
+          </div>
+
+          <div class="ob-tree-panel ob-stagger-3" id="ob-cat-map">
+            <div class="ob-tree-root">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
+              </svg>
+              <span class="tabular" id="ob-base-dir-label">Downloads\</span>
+              <span class="ob-tree-hint tabular" data-i18n="ob.treeHint">Kategori klasörleri</span>
+            </div>
+            <div class="ob-tree-list" id="ob-cat-grid"></div>
+          </div>
+        </section>
+
+        <!-- Step 3: Zen Browser & Chromium Kodsuz Eşleşme -->
+        <section class="ob-step-card hidden" data-ob-step="3">
+          <div class="ob-step-head ob-stagger-1">
+            <div class="ob-eyebrow-row">
+              <span class="ob-eyebrow tabular" data-i18n="ob.step3Tag">03 / 04 · ZEN BROWSER &amp; CHROMIUM KÖPRÜSÜ</span>
+              <span class="ob-metric-chip tabular" data-i18n="ob.zeroClickBadge">Eşleştirme</span>
+            </div>
+            <h2 data-i18n="ob.step3Title">Tarayıcı eklentisini bağlayın</h2>
+            <p class="ob-lead" data-i18n="ob.step3Desc">Eklentiyi tarayıcınıza kurun. Otomatik eşleşme kapalıysa Ayarlar bölümünden eşleştirme kodu alın.</p>
+          </div>
+
+          <div class="ob-bridge-card ob-stagger-2">
+            <div class="ob-bridge-left">
+              <span class="ob-status-beacon" id="ob-bridge-pulse"></span>
+              <div class="ob-bridge-copy">
+                <strong id="ob-bridge-title" data-i18n="ob.bridgeOnline">Yerel motor çevrimiçi</strong>
+                <span id="ob-pair-status-meta" class="ob-bridge-sub tabular" data-i18n="ob.pairChecking">Eklenti durumu sorgulanıyor...</span>
+              </div>
+            </div>
+            <div class="ob-bridge-right">
+              <span class="ob-engine-tag tabular" id="ob-chip-ytdlp">yt-dlp</span>
+              <span class="ob-engine-tag tabular" id="ob-chip-ffmpeg">FFmpeg</span>
+              <button type="button" id="ob-btn-refresh-pair" class="ob-mini-btn" data-i18n="extModal.refresh">Yenile</button>
+            </div>
+          </div>
+
+          <div id="ob-paired-live-list" class="ob-paired-strip ob-stagger-2"></div>
+
+          <div class="ob-browser-grid ob-stagger-3">
+            <div class="ob-browser-card">
+              <div class="ob-browser-head">
+                <div class="ob-browser-title">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"/><path d="M12 3a14.5 14.5 0 0 0 0 18 14.5 14.5 0 0 0 0-18"/><path d="M3 12h18"/>
+                  </svg>
+                  <strong>Zen Browser / Firefox</strong>
+                </div>
+                <span class="ob-browser-badge tabular">Gecko · .XPI</span>
+              </div>
+              <p class="ob-browser-desc" data-i18n="ob.zenQuickDesc">about:debugging sayfasını açın veya siphra-firefox-zen.xpi paketini tarayıcıya sürükleyin.</p>
+              <div class="ob-copy-pills">
+                <button type="button" class="ob-copy-pill copy-btn" data-copy-target="ob-zen-debug-code">
+                  <code id="ob-zen-debug-code">about:debugging#/runtime/this-firefox</code>
+                  <span class="ob-pill-act" data-i18n="common.copy">Kopyala</span>
+                </button>
+                <button type="button" class="ob-copy-pill copy-btn" data-copy-target="ob-zen-xpi-code">
+                  <code id="ob-zen-xpi-code">extensions\dist\siphra-firefox-zen.xpi</code>
+                  <span class="ob-pill-act" data-i18n="common.copy">Kopyala</span>
+                </button>
+              </div>
+              <div class="ob-browser-foot">
+                <button type="button" class="ob-mini-btn" data-open-target="signedXpiPath" data-i18n="ob.openDistBtn">extensions\dist Klasörünü Aç</button>
+              </div>
+            </div>
+
+            <div class="ob-browser-card">
+              <div class="ob-browser-head">
+                <div class="ob-browser-title">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M21.17 8H12"/><path d="M3.95 6.06 8.54 14"/><path d="M10.88 21.94 15.46 14"/>
+                  </svg>
+                  <strong>Chromium (Chrome / Edge / Brave)</strong>
+                </div>
+                <span class="ob-browser-badge tabular">Manifest V3</span>
+              </div>
+              <p class="ob-browser-desc" data-i18n="ob.chromeQuickDesc">Uzantılar sayfasında Geliştirici Modunu açıp extensions\chromium klasörünü yükleyin.</p>
+              <div class="ob-copy-pills">
+                <button type="button" class="ob-copy-pill copy-btn" data-copy-target="ob-chrome-url-code">
+                  <code id="ob-chrome-url-code">chrome://extensions</code>
+                  <span class="ob-pill-act" data-i18n="common.copy">Kopyala</span>
+                </button>
+                <button type="button" class="ob-copy-pill copy-btn" data-copy-target="ob-chrome-dir-code">
+                  <code id="ob-chrome-dir-code">extensions\chromium</code>
+                  <span class="ob-pill-act" data-i18n="common.copy">Kopyala</span>
+                </button>
+              </div>
+              <div class="ob-browser-foot">
+                <button type="button" class="ob-mini-btn" data-open-target="chromiumDir" data-i18n="ob.openChromeBtn">extensions\chromium Klasörünü Aç</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 4: Hazır & Hızlı Başlangıç -->
+        <section class="ob-step-card hidden" data-ob-step="4">
+          <div class="ob-step-head ob-stagger-1">
+            <div class="ob-eyebrow-row">
+              <span class="ob-eyebrow tabular" data-i18n="ob.step4Tag">04 / 04 · TERCİHLER</span>
+              <span class="ob-metric-chip ob-chip-ready tabular" data-i18n="ob.readyPill">ÖZET</span>
+            </div>
+            <h2 data-i18n="ob.step4Title">Ayarları gözden geçirin</h2>
+            <p class="ob-lead" data-i18n="ob.step4Desc">Yalnızca değiştirdiğiniz ayarlar kaydedilir.</p>
+          </div>
+
+          <div class="ob-summary-grid ob-stagger-2">
+            <div class="ob-summary-card">
+              <span class="ob-summary-k" data-i18n="ob.sumEngineLabel">MOTOR PROFİLİ</span>
+              <strong id="ob-sum-engine" class="ob-summary-v">Turbo 16-Kanal</strong>
+              <span class="ob-summary-sub tabular" id="ob-sum-engine-sub">—</span>
+            </div>
+            <div class="ob-summary-card">
+              <span class="ob-summary-k" data-i18n="ob.sumFoldersLabel">AKILLI KLASÖRLER</span>
+              <strong id="ob-sum-folders" class="ob-summary-v">6 / 6 Kategori Aktif</strong>
+              <span class="ob-summary-sub tabular" id="ob-sum-folders-sub">Downloads\{Video, Compressed...}</span>
+            </div>
+            <div class="ob-summary-card">
+              <span class="ob-summary-k" data-i18n="ob.sumBridgeLabel">TARAYICI KÖPRÜSÜ</span>
+              <strong id="ob-sum-bridge" class="ob-summary-v">127.0.0.1:45780</strong>
+              <span class="ob-summary-sub tabular" id="ob-sum-bridge-sub">—</span>
+            </div>
+          </div>
+
+          <div class="ob-theme-strip-wrap ob-stagger-3">
+            <span class="ob-summary-k" data-i18n="ob.themeLabel">ARAYÜZ TEMASI</span>
+            <div class="ob-theme-pills" id="ob-theme-grid">
+              <button type="button" class="ob-theme-pill active" data-accent-theme="obsidian-aurora"><i style="background:#8FD3E8"></i>Obsidian</button>
+              <button type="button" class="ob-theme-pill" data-accent-theme="nordic-glacier"><i style="background:#72bce0"></i>Glacier</button>
+              <button type="button" class="ob-theme-pill" data-accent-theme="solaris-dusk"><i style="background:#e09e76"></i>Solaris</button>
+              <button type="button" class="ob-theme-pill" data-accent-theme="velvet-prism"><i style="background:#c098e8"></i>Velvet</button>
+              <button type="button" class="ob-theme-pill" data-accent-theme="titanium-pro"><i style="background:#c4c7ce"></i>Titanium</button>
+              <button type="button" class="ob-theme-pill" data-accent-theme="daylight-pearl"><i style="background:#3b589c"></i>Daylight</button>
+            </div>
+          </div>
+
+          <div class="ob-shortcuts-strip ob-stagger-3">
+            <span class="ob-sc-item"><kbd class="ob-kbd">N</kbd> <span data-i18n="ob.scNew">Yeni İndirme</span></span>
+            <span class="ob-sc-item"><kbd class="ob-kbd">B</kbd> <span data-i18n="ob.scBatch">Toplu Ekle</span></span>
+            <span class="ob-sc-item"><kbd class="ob-kbd">Space</kbd> <span data-i18n="ob.scPause">Duraklat / Başlat</span></span>
+            <span class="ob-sc-item"><kbd class="ob-kbd">/</kbd> <span data-i18n="ob.scSearch">Ara</span></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- Command Footer with Tactile Keycaps -->
+      <footer class="ob-footer">
+        <span id="ob-save-status" role="status" aria-live="polite"></span>
+        <div class="ob-kbd-hints">
+          <span><kbd class="ob-kbd">1</kbd><kbd class="ob-kbd">2</kbd><kbd class="ob-kbd">3</kbd><kbd class="ob-kbd">4</kbd> <span data-i18n="ob.hintSteps">Adımlar</span></span>
+          <span><kbd class="ob-kbd">←</kbd><kbd class="ob-kbd">→</kbd> <span data-i18n="ob.hintNav">Gezin</span></span>
+        </div>
+        <div class="ob-footer-actions">
+          <button type="button" id="ob-prev-btn" class="ob-btn-ghost hidden">
+            <kbd class="ob-kbd">←</kbd>
+            <span data-i18n="ob.prev">Geri</span>
+          </button>
+          <button type="button" id="ob-next-btn" class="ob-btn-primary">
+            <span data-i18n="ob.next">Devam Et</span>
+            <kbd class="ob-kbd ob-kbd-inv">→</kbd>
+          </button>
+          <button type="button" id="ob-finish-btn" class="ob-btn-primary hidden">
+            <span data-i18n="ob.finish">Kaydet ve kapat</span>
+            <kbd class="ob-kbd ob-kbd-inv">Enter</kbd>
+          </button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/siphra-stream-3d.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
