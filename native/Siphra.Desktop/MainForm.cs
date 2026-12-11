@@ -438,6 +438,20 @@ internal sealed class MainForm : Form
                 }
             };
 
+            _webView.CoreWebView2.PermissionRequested += (_, args) =>
+            {
+                if (args.PermissionKind == CoreWebView2PermissionKind.ClipboardRead &&
+                    IsLoopbackEngineHttpUri(args.Uri, _engine.ExpectedPort))
+                {
+                    args.State = CoreWebView2PermissionState.Allow;
+                }
+                else
+                {
+                    args.State = CoreWebView2PermissionState.Deny;
+                }
+                args.Handled = true;
+            };
+
             _webView.CoreWebView2.ContextMenuRequested += (_, args) =>
             {
                 // Allow native Cut/Copy/Paste inside editable fields; suppress browser menus elsewhere

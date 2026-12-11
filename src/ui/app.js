@@ -4200,7 +4200,7 @@
   async function checkClipboardForUrl() {
     if (state.settings.clipboardMonitor === false) return;
     if (!navigator.clipboard || !navigator.clipboard.readText) return;
-    if ($('.modal-backdrop:not(.hidden)')) return;
+    if ($('.modal-backdrop:not(.hidden)') || $('#onboarding-overlay:not(.hidden)')) return;
     try {
       const text = await Promise.race([
         navigator.clipboard.readText(),
