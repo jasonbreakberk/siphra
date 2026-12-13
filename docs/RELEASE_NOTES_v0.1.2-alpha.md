@@ -26,10 +26,11 @@ Stability, reliability, and self-maintenance update for Siphra (Windows 10/11 x6
 
 ## Verification & Checksums
 
-- **Portable Archive:** `Siphra-Portable-win-x64.zip` (`131.03 MB`)
-- **SHA-256:** `812872994e457360bc891854d3b49907c96a105ab32ba7a35fc3790841b06c71`
+- **Windows Installer:** `Siphra-Setup-win-x64.exe` (`102.83 MB`, SHA-256: `3c1dbd43231ccfa3b086f3400f9f93c941d9f29ab490cef160f0f35b92f027aa`) — TR/EN wizard, per-user `%LOCALAPPDATA%\Programs\Siphra` install (no admin UAC required), Start Menu & Desktop shortcuts, clean uninstaller.
+- **Portable Archive:** `Siphra-Portable-win-x64.zip` (`131.03 MB`, SHA-256: `812872994e457360bc891854d3b49907c96a105ab32ba7a35fc3790841b06c71`)
 - **Bundled Runtime:** Node.js `v24.22.3`, `yt-dlp` `2026.12.12`, `ffmpeg`
 - **Release Assets:**
+  - `Siphra-Setup-win-x64.exe` (Recommended one-click Windows installer)
   - `Siphra-Portable-win-x64.zip`
   - `Siphra-Portable-win-x64.manifest.json`
   - `siphra-chromium.zip` (Chromium / Edge / Brave MV3 v0.1.2)

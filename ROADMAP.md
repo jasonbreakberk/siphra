@@ -41,7 +41,7 @@ Planned milestones following `v0.1.1-alpha`. Scope is intentionally capped to th
 **Goal:** Move from developer-oriented alpha to a 10-second install experience for everyday Windows users.
 
 - **Signed Firefox / Zen Extension (`.xpi`):** Distribute an AMO-signed (unlisted or listed) `.xpi` so Zen/Firefox users can install permanently without reloading via `about:debugging` on every restart.
-- **Windows Installer (`Siphra-Setup.exe`) + Portable:** Ship a lightweight Windows installer (Start Menu shortcut + clean uninstaller + runtime check) alongside the existing portable ZIP.
+- **Windows Installer (`Siphra-Setup-win-x64.exe`) + Portable:** Shipped early in `v0.1.2-alpha` (Inno Setup 6 per-user installer with Start Menu & optional Desktop shortcuts, TR/EN wizard, .NET 8 Desktop Runtime check, and clean uninstaller).
 - **Diagnostics Export:** One-click redacted diagnostic bundle (logs + OS/WebView2/`yt-dlp` versions, zero tokens/cookies) in Settings for fast GitHub issue triage.
 
 **Exit Criteria:** Fresh Windows 10/11 install and uninstall verified, signed `.xpi` persists across Zen/Firefox restarts, full release checklist green.
