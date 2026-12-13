@@ -1,17 +1,17 @@
 # Siphra
 
-**v0.1.1-alpha | Public Alpha | Windows 10/11 x64**
+**v0.1.2-alpha | Public Alpha | Windows 10/11 x64**
 
 Siphra manages file and media downloads in a single queue. Paste a URL, send a download from your browser, or select a time range to save part of a video.
 
 The lightweight Windows desktop app uses WebView2. The portable ZIP includes Node.js 24.x, `yt-dlp`, `ffmpeg`, and both browser extensions. The engine has zero external npm dependencies.
 
-[Alpha release](../../releases/tag/v0.1.1-alpha) | [Launch preview](../../releases/download/v0.1.0-alpha.1/Siphra_Alpha_Launch_1080p60.mp4) | [Contributing](CONTRIBUTING.md) | [MIT license](LICENSE)
+[Alpha release](../../releases/tag/v0.1.2-alpha) | [Launch preview](../../releases/download/v0.1.0-alpha.1/Siphra_Alpha_Launch_1080p60.mp4) | [Contributing](CONTRIBUTING.md) | [MIT license](LICENSE)
 
 ## Run the portable build
 
 1. Check that the x64 .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime are installed.
-2. Download `Siphra-Portable-win-x64.zip` from the [release page](../../releases/tag/v0.1.1-alpha). Extract the entire ZIP to a writable folder.
+2. Download `Siphra-Portable-win-x64.zip` from the [release page](../../releases/tag/v0.1.2-alpha). Extract the entire ZIP to a writable folder.
 3. Run `Siphra.exe`, choose a download folder in setup, and add a file URL. You can skip browser integration.
 
 The alpha executable is unsigned. Windows SmartScreen may display a warning. Check the source of the download before running it.

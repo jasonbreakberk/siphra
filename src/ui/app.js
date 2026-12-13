@@ -485,6 +485,12 @@
       'settings.saveBtn': 'Ayarları Kaydet',
       'settings.pathOpened': 'Klasör açıldı',
       'settings.pathOpenFail': 'Klasör açılamadı: {err}',
+      'settings.checkApp': 'Siphra Güncellemesini Denetle',
+      'settings.appCurrent': 'Siphra güncel (v{current})',
+      'settings.appAvailable': 'Yeni sürüm mevcut: v{current} -> v{latest}',
+      'settings.appFailed': 'Siphra güncellemesi denetlenemedi. Tekrar deneyin.',
+      'settings.appRelease': 'GitHub’da sürümü gör',
+      'settings.appBadge': 'Yeni sürüm: v{latest}',
       'settings.ytdlpTitle': 'yt-dlp Video Motoru',
       'settings.ffmpegTitle': 'FFmpeg Medya Birleştirici',
       'settings.checking': 'Kontrol ediliyor...',
@@ -1090,6 +1096,12 @@
       'settings.saveBtn': 'Save Settings',
       'settings.pathOpened': 'Folder opened',
       'settings.pathOpenFail': 'Could not open folder: {err}',
+      'settings.checkApp': 'Check for Siphra Update',
+      'settings.appCurrent': 'Siphra is up to date (v{current})',
+      'settings.appAvailable': 'Update available: v{current} -> v{latest}',
+      'settings.appFailed': 'Could not check for Siphra updates. Try again.',
+      'settings.appRelease': 'View release on GitHub',
+      'settings.appBadge': 'Update: v{latest}',
       'settings.ytdlpTitle': 'yt-dlp Video Engine',
       'settings.ffmpegTitle': 'FFmpeg Media Muxer',
       'settings.checking': 'Checking...',
@@ -1374,6 +1386,39 @@
     return str;
   }
 
+  function renderAppUpdate() {
+    const result = state.appUpdate;
+    const status = $('#app-update-status');
+    const badge = $('#app-update-badge');
+    const link = $('#app-release-link');
+    status.textContent = result ? t(result.key, result) : '';
+    badge.hidden = result?.updateAvailable !== true;
+    link.hidden = !result?.releaseUrl;
+    if (result?.releaseUrl) {
+      link.href = badge.href = result.releaseUrl;
+      badge.textContent = t('settings.appBadge', result);
+    }
+  }
+
+  async function checkAppUpdate(force) {
+    const button = $('#btn-check-app-update');
+    button.disabled = true;
+    state.appUpdate = { key: 'settings.checking' };
+    renderAppUpdate();
+    try {
+      const result = await apiFetch('/api/app/check-update' + (force ? '?force=1' : ''));
+      if (!result.ok) throw new Error(result.error);
+      state.appUpdate = {
+        ...result, key: result.updateAvailable ? 'settings.appAvailable' : 'settings.appCurrent'
+      };
+    } catch {
+      state.appUpdate = { key: 'settings.appFailed' };
+    } finally {
+      button.disabled = false;
+      renderAppUpdate();
+    }
+  }
+
   function renderYtdlpCheck() {
     const status = $('#ytdlp-update-status');
     const result = state.ytdlpCheck;
@@ -1391,6 +1436,7 @@
     const next = lang === 'en' ? 'en' : 'tr';
     state.lang = next;
     renderYtdlpCheck();
+    renderAppUpdate();
     document.documentElement.lang = next;
     try { localStorage.setItem('siphra_lang', next); } catch {}
 
@@ -1772,15 +1818,7 @@
         ]);
         if (actionRevision === postActionRevision) restorePostAction(dlRes);
         if (Array.isArray(dlRes.downloads)) {
-          const pendingOptimistic = state.downloads.filter((d) => {
-            if (!d._optimistic) return false;
-            return !dlRes.downloads.some(
-              (real) =>
-                (d.clientJobId && real.clientJobId === d.clientJobId) ||
-                (d._optimisticUrl && real.url === d._optimisticUrl)
-            );
-          });
-          state.downloads = [...pendingOptimistic, ...dlRes.downloads];
+          applyDownloadSnapshot(dlRes.downloads);
         }
         if (dlRes.settings) {
           state.settings = { ...state.settings, ...dlRes.settings };
@@ -1974,12 +2012,17 @@
   function updateHealthState(h) {
     state.health = {
       online: true,
+      version: h.version || state.health.version || '',
       ytDlpAvailable: Boolean(h.ytDlpAvailable || h.engines?.ytDlpReady),
       ytDlpVersion: h.engines?.ytDlpVersion || '',
       ffmpegAvailable: Boolean(h.ffmpegAvailable || h.engines?.ffmpegReady),
       engines: h.engines || {},
       baseDownloadDir: h.baseDownloadDir || state.settings.baseDownloadDir
     };
+    if (state.health.version) {
+      const verPill = $('#settings-version-pill');
+      if (verPill) verPill.textContent = `Siphra v${state.health.version}`;
+    }
     if (typeof h.pairedExtensionsCount === 'number' || typeof h.pairedClientsCount === 'number') {
       state.pairedClientsCount = Number(h.pairedExtensionsCount ?? h.pairedClientsCount ?? 0);
     }
@@ -2027,15 +2070,20 @@
     }
   }
 
+  function applyDownloadSnapshot(downloads) {
+    const pending = state.downloads.filter((d) => d._optimistic);
+    for (const temp of pending) {
+      const task = downloads.find((d) => temp.clientJobId && d.clientJobId === temp.clientJobId);
+      if (task) reconcileOptimisticDownload(temp.id, task);
+    }
+    state.downloads = [...state.downloads.filter((d) => d._optimistic), ...downloads];
+  }
+
   function reconcileOptimisticDownload(tempId, realTask) {
     if (!realTask || !realTask.id) return;
     const realIdx = state.downloads.findIndex((d) => d.id === realTask.id);
     const optIdx = state.downloads.findIndex(
-      (d) =>
-        d._optimistic &&
-        (d.id === tempId ||
-          (realTask.clientJobId && d.clientJobId === realTask.clientJobId) ||
-          (d._optimisticUrl && realTask.url && d._optimisticUrl === realTask.url))
+      (d) => d._optimistic && d.id === tempId
     );
 
     if (optIdx >= 0) {
@@ -2094,10 +2142,7 @@
     }
     if (!task._optimistic) {
       const optMatch = state.downloads.find(
-        (d) =>
-          d._optimistic &&
-          ((task.clientJobId && d.clientJobId === task.clientJobId) ||
-            (d._optimisticUrl && task.url && d._optimisticUrl === task.url && Date.now() - Number(d.createdAt || 0) < 20000))
+        (d) => d._optimistic && task.clientJobId && d.clientJobId === task.clientJobId
       );
       if (optMatch) {
         reconcileOptimisticDownload(optMatch.id, task);
@@ -2166,15 +2211,7 @@
       case 'init':
         restorePostAction(data);
         if (Array.isArray(data?.downloads)) {
-          const pendingOptimistic = state.downloads.filter((d) => {
-            if (!d._optimistic) return false;
-            return !data.downloads.some(
-              (real) =>
-                (d.clientJobId && real.clientJobId === d.clientJobId) ||
-                (d._optimisticUrl && real.url === d._optimisticUrl)
-            );
-          });
-          state.downloads = [...pendingOptimistic, ...data.downloads];
+          applyDownloadSnapshot(data.downloads);
         }
         if (data?.settings) {
           state.settings = { ...state.settings, ...data.settings };
@@ -2251,6 +2288,15 @@
           }
           renderAll();
         }
+        break;
+      }
+      case 'sniffed:cleared': {
+        if (data?.tabId === undefined) break;
+        state.sniffedStreams = data.tabId === null
+          ? []
+          : state.sniffedStreams.filter((s) => String(s.tabId) !== String(data.tabId));
+        renderSidebarCounts();
+        if (state.filterType === 'view' && state.filterValue === 'sniffed') renderSniffedView();
         break;
       }
       case 'sniffed:new': {
@@ -2469,7 +2515,7 @@
     }
     if (key === 'eta') {
       if (!isActiveStatus(d.status)) return null;
-      const eta = Number(d.etaSeconds);
+      const eta = d.etaSeconds;
       return Number.isFinite(eta) && eta >= 0 ? eta : null;
     }
     return null;
@@ -4102,7 +4148,6 @@
       id: tempId,
       clientJobId: reqPayload.clientJobId,
       _optimistic: true,
-      _optimisticUrl: reqPayload.url,
       url: reqPayload.url,
       filename: optimisticFilename,
       category: reqPayload.category || guess.category || 'Other',
@@ -7169,6 +7214,8 @@
     applyLanguage(state.lang, false);
     bindEvents();
     bindOnboardingEvents();
+    $('#btn-check-app-update').addEventListener('click', () => checkAppUpdate(true));
+    checkAppUpdate(false);
     document.addEventListener('visibilitychange', syncStream);
     window.addEventListener?.('pagehide', () => window.SiphraStream?.mount(null));
     window.addEventListener?.('pageshow', syncStream);

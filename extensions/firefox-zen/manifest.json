@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
-  "name": "Siphra v0.1.1 Alpha",
+  "name": "Siphra v0.1.2 Alpha",
   "short_name": "Siphra",
-  "version": "0.1.1",
-  "description": "Siphra v0.1.1 Alpha ile desteklenen indirmeleri ve algılanan medya bağlantılarını masaüstü uygulamasına gönderin.",
+  "version": "0.1.2",
+  "description": "Siphra v0.1.2 Alpha ile desteklenen indirmeleri ve algılanan medya bağlantılarını masaüstü uygulamasına gönderin.",
   "browser_specific_settings": {
     "gecko": {
       "id": "siphra@harun.local",

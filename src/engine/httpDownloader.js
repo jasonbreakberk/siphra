@@ -3126,7 +3126,7 @@ class HttpDownloadJob extends EventEmitter {
           const startByte = Number(s.startByte);
           const endByte = Number(s.endByte);
           const currentByte = Number(s.currentByte ?? startByte);
-          const isDone = currentByte > endByte || s.status === 'completed';
+          const isDone = currentByte > endByte;
           const resolvedCursor = isDone ? endByte + 1 : currentByte;
           return {
             id: s.id || idx + 1,
@@ -3553,7 +3553,7 @@ class HttpDownloadJob extends EventEmitter {
     // Step 2: Prepare segments & open temp file handle (with Windows lock retries)
     if (hasExistingSegments && this.supportsRanges) {
       for (const seg of this.segments) {
-        if (seg.currentByte > seg.endByte || seg.status === 'completed') {
+        if (seg.currentByte > seg.endByte) {
           seg.status = 'completed';
           seg.currentByte = seg.endByte + 1;
           seg.committedByte = seg.currentByte;
@@ -5074,6 +5074,17 @@ class HttpDownloadJob extends EventEmitter {
           return;
         }
 
+        if (statusCode === 206) {
+          const range = parseContentRange(res.headers['content-range']);
+          if (range?.start !== 0 || !range.total || range.end !== range.total - 1 ||
+              (this.totalBytes != null && range.total !== this.totalBytes)) {
+            cleanup();
+            this._failJob(new Error('Incomplete Content-Range for single-stream download'));
+            return;
+          }
+          this.totalBytes = range.total;
+        }
+
         const clRaw = res.headers['content-length'];
         const hasRespCl = clRaw !== undefined && clRaw !== null && String(clRaw).trim() !== '';
         const respCl = hasRespCl ? Number(clRaw) : null;
@@ -5534,6 +5545,23 @@ class HttpDownloadJob extends EventEmitter {
       if (this._isAbortedOrPaused()) {
         return this.getSnapshot();
       }
+
+      // File size alone cannot detect holes left by out-of-order range writes.
+      const { size } = await fs.promises.stat(this.tempPath);
+      if (this.totalBytes != null && size !== this.totalBytes) {
+        throw new Error(`Download size mismatch: expected ${this.totalBytes} bytes, got ${size}`);
+      }
+      if (this.supportsRanges && size > 0) {
+        let next = 0;
+        for (const seg of [...this.segments].sort((a, b) => a.startByte - b.startByte)) {
+          if (seg.startByte !== next || seg.committedByte !== seg.endByte + 1) {
+            throw new Error(`Incomplete download segment at byte ${next}`);
+          }
+          next = seg.endByte + 1;
+        }
+        if (next !== size) throw new Error('Incomplete download range coverage');
+      }
+      if (this._isAbortedOrPaused()) return this.getSnapshot();
 
       this.status = 'verifying';
       this.statusText = 'Doğrulanıyor (SHA-256)...';

@@ -118,6 +118,7 @@
     <div class="workspace">
       <!-- Left Sidebar (216px) -->
       <aside id="sidebar" class="sidebar">
+        <a id="app-update-badge" href="#" target="_blank" rel="noopener noreferrer" hidden></a>
         <div class="sidebar-scroll">
           <!-- Status Filters -->
           <section class="nav-section">
@@ -1534,6 +1535,12 @@
             </div>
           </div>
 
+          <div class="engine-info-card mt-sm">
+            <h4>Siphra</h4>
+            <button type="button" id="btn-check-app-update" class="btn btn-sm btn-secondary" data-i18n="settings.checkApp">Siphra Güncellemesini Denetle</button>
+            <p id="app-update-status" class="muted" role="status"></p>
+            <a id="app-release-link" target="_blank" rel="noopener noreferrer" data-i18n="settings.appRelease" hidden>GitHub’da sürümü gör</a>
+          </div>
           <div class="media-engine-status-grid mt-sm">
             <div class="engine-info-card">
               <h4 data-i18n="settings.ytdlpTitle">yt-dlp Video Motoru</h4>
@@ -1551,7 +1558,7 @@
 
           <div id="about-siphra-strip" class="about-strip mt-sm">
             <div>
-              <strong>Siphra v0.1.1-alpha · Alpha</strong>
+              <strong>Siphra v0.1.2-alpha · Alpha</strong>
               <span class="muted" style="margin-left:8px;">MIT License · Node.js + WebView2 + yt-dlp + FFmpeg</span>
             </div>
             <button type="button" hidden id="btn-replay-onboarding" data-i18n="topbar.onboarding">Kurulum Turu</button>
@@ -1564,7 +1571,10 @@
 
       <div class="modal-footer modal-footer-bar">
         <button type="button" class="btn btn-ghost modal-close" data-close="modal-settings" data-i18n="common.close">Kapat</button>
-        <button type="button" id="btn-save-settings" class="btn btn-primary-solid" data-i18n="settings.saveBtn">Ayarları Kaydet</button>
+        <div class="settings-footer-right">
+          <span id="settings-version-pill" class="settings-version-pill tabular">Siphra v0.1.2-alpha</span>
+          <button type="button" id="btn-save-settings" class="btn btn-primary-solid" data-i18n="settings.saveBtn">Ayarları Kaydet</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1821,7 +1831,7 @@
         <div class="ob-brand-lockup">
           <svg class="brand-svg" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path stroke="#ECEEF3" d="M4 6.5l8 5.5 8-5.5"/><path stroke="#8FD3E8" d="M4 12.5l8 5.5 8-5.5"/></svg>
           <span class="ob-wordmark">SIPHRA</span>
-          <span class="ob-build-tag tabular">v0.1.1-alpha · Alpha</span>
+          <span class="ob-build-tag tabular">v0.1.2-alpha · Alpha</span>
         </div>
 
         <nav class="ob-step-tabs" id="ob-stepper" role="tablist" aria-label="Kurulum Adımları">

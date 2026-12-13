@@ -243,39 +243,32 @@
   function isHttpTab(url) {
     return typeof url === 'string' && (url.startsWith('http://') || url.startsWith('https://'));
   }
-
-  function sendMsg(payload) {
-    return new Promise((resolve) => {
-      try {
-        const ret = api.runtime.sendMessage(payload, (resp) => {
-          if (api.runtime.lastError) {
-            resolve({ ok: false, error: api.runtime.lastError.message });
-          } else {
-            resolve(resp || { ok: false });
-          }
-        });
-        if (ret && typeof ret.then === 'function') {
-          ret.then(resolve).catch((err) => resolve({ ok: false, error: err?.message }));
-        }
-      } catch (err) {
-        resolve({ ok: false, error: err?.message });
-      }
+  async function callApi(target, method, arg) {
+    if (globalThis.browser) return target[method](arg);
+    return new Promise((resolve, reject) => {
+      target[method](arg, (result) => {
+        const error = api.runtime.lastError;
+        if (error) reject(new Error(error.message));
+        else resolve(result);
+      });
     });
   }
 
-  function queryActiveTab() {
-    return new Promise((resolve) => {
-      try {
-        const ret = api.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-          resolve(tabs && tabs[0] ? tabs[0] : null);
-        });
-        if (ret && typeof ret.then === 'function') {
-          ret.then((tabs) => resolve(tabs && tabs[0] ? tabs[0] : null)).catch(() => resolve(null));
-        }
-      } catch {
-        resolve(null);
-      }
-    });
+  async function sendMsg(payload) {
+    try {
+      return (await callApi(api.runtime, 'sendMessage', payload)) || { ok: false };
+    } catch (err) {
+      return { ok: false, error: err?.message };
+    }
+  }
+
+  async function queryActiveTab() {
+    try {
+      const tabs = await callApi(api.tabs, 'query', { active: true, currentWindow: true });
+      return tabs?.[0] ?? null;
+    } catch {
+      return null;
+    }
   }
 
   function showToast(text, kind = 'success', duration = 2600) {
@@ -322,11 +315,19 @@
 
   function startTelemetryPolling() {
     if (telemetryTimer) return;
-    telemetryTimer = setInterval(() => {
-      if (isOnline && isPaired) {
-        refreshTelemetry(true, true);
-      }
+    telemetryTimer = setInterval(async () => {
+      if (isOnline && isPaired) return refreshTelemetry(true, true);
+      const status = await sendMsg({ type: 'SIPHRA_STATUS' });
+      const online = Boolean(status?.online);
+      const paired = Boolean(status?.paired);
+      renderTelemetry(status?.summary || null, online, paired);
+      els.pairRow?.classList.toggle('hidden', !(online && !paired && status?.autoPairDisabled));
+      if (online && paired && !status?.summary) refreshTelemetry(true, true);
     }, 2500);
+    window.addEventListener('unload', () => {
+      clearInterval(telemetryTimer);
+      telemetryTimer = null;
+    }, { once: true });
   }
 
   async function refreshTelemetry(online, paired) {
@@ -470,19 +471,7 @@
   async function checkPermissions() {
     if (!api.permissions?.contains) return;
     try {
-      const hasAll = await new Promise((resolve) => {
-        try {
-          const ret = api.permissions.contains({ origins: ['<all_urls>'] }, (ok) => {
-            if (api.runtime?.lastError) resolve(true);
-            else resolve(Boolean(ok));
-          });
-          if (ret && typeof ret.then === 'function') {
-            ret.then((ok) => resolve(Boolean(ok))).catch(() => resolve(true));
-          }
-        } catch {
-          resolve(true);
-        }
-      });
+      const hasAll = await callApi(api.permissions, 'contains', { origins: ['<all_urls>'] });
       if (!hasAll) {
         els.permBanner.classList.remove('hidden');
       }
@@ -606,12 +595,8 @@
     const paired = Boolean(statusRes?.paired);
     renderStatus(online, statusRes?.autoCapture);
     renderTelemetry(statusRes?.summary || null, online, paired);
-    if (online && paired) {
-      if (!statusRes?.summary) {
-        refreshTelemetry(true, true);
-      }
-      startTelemetryPolling();
-    }
+    if (online && paired && !statusRes?.summary) refreshTelemetry(true, true);
+    startTelemetryPolling();
     if (els.pairRow) {
       // Only auto-expand manual pairing fallback if online, unpaired, and auto-pair is disabled
       const showManualNow = Boolean(online && !paired && statusRes?.autoPairDisabled);
@@ -646,7 +631,7 @@
 
   els.btnGrantPerm.addEventListener('click', async () => {
     try {
-      const granted = await api.permissions.request({ origins: ['<all_urls>'] });
+      const granted = await callApi(api.permissions, 'request', { origins: ['<all_urls>'] });
       if (granted) {
         els.permBanner.classList.add('hidden');
         showToast(t('toastPermsGranted'), 'success');

@@ -1377,7 +1377,74 @@ function executePowerAction(action, run = execFile) {
   }
 }
 
+function parseVersion(tag) {
+  const match = typeof tag === 'string' && /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(tag);
+  if (!match) return null;
+  const pre = match[4]?.split('.') || [];
+  if (pre.some(id => /^0\d+$/.test(id))) return null;
+  return { core: match.slice(1, 4), pre };
+}
+
+function compareVersions(left, right) {
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  if (!a || !b) throw new TypeError('Invalid semantic version');
+  function compareId(x, y) {
+    if (x === y) return 0;
+    const numeric = /^\d+$/;
+    if (numeric.test(x) !== numeric.test(y)) return numeric.test(x) ? -1 : 1;
+    if (numeric.test(x) && x.length !== y.length) return x.length < y.length ? -1 : 1;
+    return x < y ? -1 : 1;
+  }
+  for (let i = 0; i < 3; i++) {
+    if (a.core[i] !== b.core[i]) return compareId(a.core[i], b.core[i]);
+  }
+  if (!a.pre.length || !b.pre.length) return Math.sign(b.pre.length - a.pre.length);
+  for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
+    if (a.pre[i] !== b.pre[i]) return compareId(a.pre[i], b.pre[i]);
+  }
+  return Math.sign(a.pre.length - b.pre.length);
+}
+
+function createUpdateChecker(fetchReleases) {
+  let cached;
+  let expires = 0;
+  let pending;
+  async function load() {
+    try {
+      const response = await fetchReleases('https://api.github.com/repos/jasonbreakberk/siphra/releases', {
+        headers: { 'User-Agent': 'Siphra/' + APP_VERSION },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok) throw new Error('GitHub HTTP ' + response.status);
+      const releases = await response.json();
+      const release = Array.isArray(releases) && releases
+        .filter(item => !item?.draft && parseVersion(item?.tag_name))
+        .sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0];
+      if (!release) throw new Error('No valid Siphra release found');
+      const latest = release.tag_name.replace(/^v/, '');
+      cached = {
+        ok: true, current: APP_VERSION, latest,
+        updateAvailable: compareVersions(latest, APP_VERSION) > 0,
+        releaseUrl: 'https://github.com/jasonbreakberk/siphra/releases/tag/' + release.tag_name,
+        publishedAt: release.published_at || null,
+        prerelease: Boolean(release.prerelease || parseVersion(latest).pre.length)
+      };
+      expires = Date.now() + 15 * 60 * 1000;
+      return cached;
+    } catch (err) {
+      return { ok: false, current: APP_VERSION, error: err.message || 'GitHub unavailable' };
+    }
+  }
+  return force => {
+    if (!force && Date.now() < expires) return cached;
+    pending ??= load().finally(() => { pending = null; });
+    return pending;
+  };
+}
+
 function createVoltServer(options = {}) {
+  const checkAppUpdate = createUpdateChecker(options.fetchReleases || fetch);
   const categorizer = options.categorizer || require('../engine/categorizer');
   const storeModule = require('../engine/store');
   const store = options.store || (options.dataDir ? storeModule.createStore(options.dataDir) : storeModule.store);
@@ -3753,11 +3820,11 @@ function createVoltServer(options = {}) {
       );
 
       const expectedHash =
-        typeof (body.expectedHash || body.checksum || body.sha256) === 'string'
-          ? String(body.expectedHash || body.checksum || body.sha256).trim().toLowerCase()
+        typeof (body.expectedSha256 || body.expectedHash || body.checksum || body.sha256) === 'string'
+          ? String(body.expectedSha256 || body.expectedHash || body.checksum || body.sha256).trim().toLowerCase()
           : null;
       if (expectedHash && !/^[0-9a-f]{64}$/i.test(expectedHash)) {
-        const err = new Error('Geçersiz SHA-256 expectedHash/checksum biçimi (64 hex karakter olmalı)');
+        const err = new Error('Geçersiz SHA-256 expectedSha256/expectedHash/checksum biçimi (64 hex karakter olmalı)');
         err.statusCode = 400;
         throw err;
       }
@@ -5884,7 +5951,12 @@ function createVoltServer(options = {}) {
 
         if (method === 'DELETE') {
           const tabId = parsedUrl.searchParams.get('tabId');
-          store.clearSniffedStreams(tabId !== null && tabId !== '' ? Number(tabId) : null);
+          const clearedTabId = tabId !== null && tabId !== '' ? Number(tabId) : null;
+          if (clearedTabId !== null && !Number.isSafeInteger(clearedTabId)) {
+            return sendJson(req, res, 400, { ok: false, error: 'Invalid tabId' }, activePort);
+          }
+          store.clearSniffedStreams(clearedTabId);
+          broadcast('sniffed:cleared', { tabId: clearedTabId });
           return sendJson(req, res, 200, { ok: true }, activePort);
         }
       }
@@ -6011,6 +6083,12 @@ function createVoltServer(options = {}) {
             activePort
           );
         }
+      }
+
+      if (method === 'GET' && pathname === '/api/app/check-update') {
+        if (auth.role !== 'admin') return sendJson(req, res, 403, { ok: false, error: 'Forbidden' }, activePort);
+        const result = await checkAppUpdate(parsedUrl.searchParams.get('force') === '1');
+        return sendJson(req, res, 200, result, activePort);
       }
 
       if (method === 'GET' && pathname === '/api/media/ytdlp/check-update') {
@@ -6454,6 +6532,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  compareVersions,
   createVoltServer,
   createSiphraServer: createVoltServer,
   startServer,

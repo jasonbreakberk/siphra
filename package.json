@@ -1,7 +1,7 @@
 {
   "name": "siphra",
   "productName": "Siphra",
-  "version": "0.1.1-alpha",
+  "version": "0.1.2-alpha",
   "description": "Siphra - Modern multi-segment download accelerator & video sniffer for Zen Browser and Chromium (Windows)",
   "main": "src/server/index.js",
   "type": "commonjs",

@@ -544,9 +544,9 @@ internal static class Program
     private static void TestDesktopVersion()
     {
         var assembly = typeof(MainForm).Assembly;
-        Assert(MainForm.TrayTooltip == "Siphra v0.1.1-alpha", "Unexpected tray version");
-        Assert(assembly.GetName().Version?.ToString() == "0.1.1.0", "Unexpected assembly version");
-        Assert(assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version == "0.1.1.0", "Unexpected file version");
+        Assert(MainForm.TrayTooltip == "Siphra v0.1.2-alpha", "Unexpected tray version");
+        Assert(assembly.GetName().Version?.ToString() == "0.1.2.0", "Unexpected assembly version");
+        Assert(assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version == "0.1.2.0", "Unexpected file version");
     }
 
     private static async Task TestTrayCommandsAsync()
