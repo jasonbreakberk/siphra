@@ -248,6 +248,94 @@
     }
   }
 
+  function isInstagramHost(rawUrl) {
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase();
+      return host === 'instagram.com' || host.endsWith('.instagram.com');
+    } catch {
+      return false;
+    }
+  }
+
+  function isInstagramMetaCdnUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      const host = u.hostname.toLowerCase();
+      if (host.startsWith('static.') || host.startsWith('graph.') || host.startsWith('lookaside.')) return false;
+      return (
+        host === 'cdninstagram.com' ||
+        host.endsWith('.cdninstagram.com') ||
+        host === 'fbcdn.net' ||
+        host.endsWith('.fbcdn.net')
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function hasMetaByteRangeParams(rawUrl) {
+    try {
+      const sp = new URL(rawUrl).searchParams;
+      return sp.has('bytestart') || sp.has('byteend');
+    } catch {
+      return false;
+    }
+  }
+
+  function stripMetaByteRangeParams(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (!u.searchParams.has('bytestart') && !u.searchParams.has('byteend')) return rawUrl;
+      u.searchParams.delete('bytestart');
+      u.searchParams.delete('byteend');
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  function decodeBase64UrlSafe(input) {
+    if (!input || typeof input !== 'string' || input.length > 2048) return '';
+    try {
+      const b64 = input.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      if (typeof atob === 'function') return atob(padded);
+      if (typeof Buffer === 'function') return Buffer.from(padded, 'base64').toString('utf8');
+    } catch {}
+    return '';
+  }
+
+  function parseMetaEfgHint(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      const efg = u.searchParams.get('efg');
+      if (!efg) return null;
+      const decoded = decodeBase64UrlSafe(efg);
+      if (!decoded || !decoded.startsWith('{')) return null;
+      const parsed = JSON.parse(decoded);
+      const tag = String(parsed?.vencode_tag || parsed?.encode_tag || '').toLowerCase();
+      if (!tag) return null;
+      const isAudio = /(?:^|[_.-])(audio|heaac|aac|opus)(?:[_.-]|$)/i.test(tag);
+      const isVideo = !isAudio && /(?:dash|xpv|progressive|h264|vp9|av1|hevc|video|baseline|high|gen\d|sv1|\d{3,4}p)/i.test(tag);
+      let qualityHint = '';
+      if (isAudio) qualityHint = 'Ses';
+      else if (/2160p|4k/i.test(tag)) qualityHint = '4K (2160p)';
+      else if (/1440p|2k/i.test(tag)) qualityHint = '2K (1440p)';
+      else if (/1080p|_1080/i.test(tag)) qualityHint = '1080p';
+      else if (/720p|_720/i.test(tag)) qualityHint = '720p';
+      else if (/540p|_540/i.test(tag)) qualityHint = '540p';
+      else if (/480p|_480/i.test(tag)) qualityHint = '480p';
+      else if (/360p|_360/i.test(tag)) qualityHint = '360p';
+      return { tag, isAudio, isVideo, qualityHint };
+    } catch {
+      return null;
+    }
+  }
+
+  function isMetaVideoPath(pathname) {
+    return /\/(?:o1\/v\/t\d+|v\/t(?:42|50|16|2|66)\b)/i.test(pathname || '');
+  }
+
   function isSuppressedMediaChunk(rawUrl, contentType) {
     const lowerUrl = (rawUrl || '').toLowerCase();
     if (lowerUrl.includes('googlevideo.com/videoplayback')) return true;
@@ -337,62 +425,70 @@
     return meta;
   }
 
-  async function loadSettings() {
-    try {
-      const stored = await callApi(api.storage.local, 'get', [
-        'siphraSettings', 'voltdmSettings',
-        'voltdmAutoCaptureDirty',
-        'voltdmLanguageDirty',
-        'voltdmExtensionToken',
-        'voltdmApiToken',
-        'voltdmClientInstanceId',
-        'voltdmClientId'
-      ]);
-      const saved = stored?.siphraSettings ?? stored?.voltdmSettings;
-      if (saved) {
-        settingsCache = {
-          ...DEFAULT_SETTINGS,
-          ...saved,
-          ignoredHosts: Array.isArray(saved.ignoredHosts) ? saved.ignoredHosts : [],
-          overlayPositions: (saved.overlayPositions && typeof saved.overlayPositions === 'object')
-            ? saved.overlayPositions
-            : {}
-        };
-      }
-      if (typeof stored?.voltdmAutoCaptureDirty === 'boolean') {
-        autoCaptureDirty = stored.voltdmAutoCaptureDirty;
-      }
-      if (typeof stored?.voltdmLanguageDirty === 'boolean') {
-        languageDirty = stored.voltdmLanguageDirty;
-      }
-      if (typeof stored?.voltdmExtensionToken === 'string' && stored.voltdmExtensionToken) {
-        extensionTokenCache = stored.voltdmExtensionToken;
-      } else if (typeof stored?.voltdmApiToken === 'string' && stored.voltdmApiToken) {
-        extensionTokenCache = stored.voltdmApiToken;
-      }
-      if (typeof stored?.voltdmClientId === 'string' && stored.voltdmClientId) {
-        clientIdCache = stored.voltdmClientId;
-      }
-      if (typeof stored?.voltdmClientInstanceId === 'string' && stored.voltdmClientInstanceId.length >= 8) {
-        clientInstanceIdCache = stored.voltdmClientInstanceId;
-      } else {
-        clientInstanceIdCache = generateClientInstanceId();
-        callApi(api.storage.local, 'set', { voltdmClientInstanceId: clientInstanceIdCache }).catch(() => {});
-      }
-    } catch {
-      if (!clientInstanceIdCache) {
-        clientInstanceIdCache = generateClientInstanceId();
-      }
+  // Share one restore across wake events. A failed read is not an empty profile.
+  let settingsReadyPromise = null;
+  function ensureSettingsReady() {
+    if (!settingsReadyPromise) {
+      settingsReadyPromise = loadSettings().catch((error) => {
+        settingsReadyPromise = null;
+        throw error;
+      });
     }
-    return settingsCache;
+    return settingsReadyPromise;
   }
 
-  // Finding #27: Single shared promise resolved ONLY after storage.local.get finishes
-  const settingsReadyPromise = loadSettings();
+  async function loadSettings() {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const stored = await callApi(api.storage.local, 'get', [
+          'siphraSettings', 'voltdmSettings',
+          'voltdmAutoCaptureDirty',
+          'voltdmLanguageDirty',
+          'voltdmExtensionToken',
+          'voltdmApiToken',
+          'voltdmClientInstanceId',
+          'voltdmClientId'
+        ]);
+        if (!stored || typeof stored !== 'object') throw new Error('Storage unavailable');
+        if (typeof stored?.voltdmClientInstanceId === 'string' && stored.voltdmClientInstanceId.length >= 8) {
+          clientInstanceIdCache = stored.voltdmClientInstanceId;
+        } else {
+          clientInstanceIdCache ||= generateClientInstanceId();
+          await callApi(api.storage.local, 'set', { voltdmClientInstanceId: clientInstanceIdCache });
+        }
+        const saved = stored?.siphraSettings ?? stored?.voltdmSettings;
+        if (saved) {
+          settingsCache = {
+            ...DEFAULT_SETTINGS,
+            ...saved,
+            ignoredHosts: Array.isArray(saved.ignoredHosts) ? saved.ignoredHosts : [],
+            overlayPositions: (saved.overlayPositions && typeof saved.overlayPositions === 'object')
+              ? saved.overlayPositions
+              : {}
+          };
+        }
+        if (typeof stored?.voltdmAutoCaptureDirty === 'boolean') {
+          autoCaptureDirty = stored.voltdmAutoCaptureDirty;
+        }
+        if (typeof stored?.voltdmLanguageDirty === 'boolean') {
+          languageDirty = stored.voltdmLanguageDirty;
+        }
+        // An explicitly cleared token must not revive an older legacy token.
+        const token = stored.voltdmExtensionToken ?? stored.voltdmApiToken;
+        extensionTokenCache = typeof token === 'string' ? token : '';
+        clientIdCache = typeof stored.voltdmClientId === 'string' ? stored.voltdmClientId : '';
+        return settingsCache;
+      } catch (error) {
+        if (attempt >= 2) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+      }
+    }
+  }
+
   let hydrateSessionPromise = null;
 
   async function saveSettings(patch, dirtyFlags = {}) {
-    await settingsReadyPromise;
+    await ensureSettingsReady();
     settingsCache = { ...settingsCache, ...patch };
     if (typeof dirtyFlags.autoCaptureDirty === 'boolean') {
       autoCaptureDirty = dirtyFlags.autoCaptureDirty;
@@ -410,6 +506,7 @@
     return settingsCache;
   }
 
+  let pairingWrite = Promise.resolve();
   async function saveExtensionToken(token, clientId = undefined) {
     extensionTokenCache = String(token || '');
     const payload = {
@@ -420,9 +517,18 @@
       clientIdCache = String(clientId || '');
       payload.voltdmClientId = clientIdCache;
     }
-    try {
-      await callApi(api.storage.local, 'set', payload);
-    } catch {}
+    // Serialize rotations so a delayed retry cannot overwrite a newer pairing.
+    pairingWrite = pairingWrite.then(async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await callApi(api.storage.local, 'set', payload);
+          return;
+        } catch {
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+    });
+    await pairingWrite;
   }
 
   function extractHost(rawUrlOrHost) {
@@ -446,6 +552,24 @@
     });
   }
 
+  // Closed tabs and pages without a content script are expected.
+  async function sendTabMessage(tabId, message) {
+    try {
+      if (globalThis.browser) {
+        await api.tabs.sendMessage(tabId, message);
+      } else {
+        await new Promise((resolve, reject) => {
+          const result = api.tabs.sendMessage(tabId, message, () => {
+            void api.runtime.lastError;
+            resolve();
+          });
+          // Some Chromium wrappers return a Promise even with a callback.
+          result?.then?.(resolve, reject);
+        });
+      }
+    } catch {}
+  }
+
   async function broadcastPrefsToTabs(extra = {}) {
     if (!api.tabs?.query || !api.tabs?.sendMessage) return;
     try {
@@ -454,15 +578,13 @@
       for (const tab of tabs) {
         if (!tab || typeof tab.id !== 'number' || !tab.url || isLocalOrSpecialUrl(tab.url)) continue;
         const tabHost = extractHost(tab.url);
-        try {
-          api.tabs.sendMessage(tab.id, {
-            type: 'SIPHRA_PREFS_UPDATED',
-            language: settingsCache.language || 'tr',
-            excluded: isHostExcluded(tabHost),
-            host: tabHost,
-            ...extra
-          }, () => { void api.runtime?.lastError; });
-        } catch {}
+        void sendTabMessage(tab.id, {
+          type: 'SIPHRA_PREFS_UPDATED',
+          language: settingsCache.language || 'tr',
+          excluded: isHostExcluded(tabHost),
+          host: tabHost,
+          ...extra
+        });
       }
     } catch {}
   }
@@ -481,7 +603,7 @@
   }
 
   async function hydrateSession() {
-    await settingsReadyPromise;
+    await ensureSettingsReady();
     if (hydrateSessionPromise) return hydrateSessionPromise;
     hydrateSessionPromise = (async () => {
       if (api.storage?.session) {
@@ -608,12 +730,12 @@
   }
 
   async function ensureExtensionToken() {
-    await settingsReadyPromise;
+    await ensureSettingsReady();
     return extensionTokenCache || '';
   }
 
   async function autoPairExtension(force = false) {
-    await settingsReadyPromise;
+    await ensureSettingsReady();
     if (!force && extensionTokenCache) {
       return { ok: true, paired: true, clientId: clientIdCache };
     }
@@ -623,10 +745,6 @@
     if (autoPairPromise) return autoPairPromise;
 
     autoPairPromise = (async () => {
-      if (!clientInstanceIdCache) {
-        clientInstanceIdCache = generateClientInstanceId();
-        callApi(api.storage.local, 'set', { voltdmClientInstanceId: clientInstanceIdCache }).catch(() => {});
-      }
       const meta = await getExtensionMetadataAsync();
       const res = await rawFetchJson('/api/pair/auto', 'POST', meta, 2500, '');
       const tok = res?.token || res?.extensionToken || '';
@@ -662,7 +780,7 @@
   }
 
   async function pairWithCode(pairingCode) {
-    await settingsReadyPromise;
+    await ensureSettingsReady();
     const code = String(pairingCode || '').trim();
     if (!code) return { ok: false, error: 'Eşleştirme kodu boş olamaz' };
     const meta = await getExtensionMetadataAsync();
@@ -773,7 +891,7 @@
    * Automatically refreshes token via POST /api/pair/auto if the server restarted or invalidated the token.
    */
   async function heartbeatAndVerifyToken({ force = false, allowPair = true, timeoutMs = 1500 } = {}) {
-    await settingsReadyPromise;
+    await ensureSettingsReady();
     if (!force && heartbeatPromise) return heartbeatPromise;
 
     const task = (async () => {
@@ -1146,6 +1264,10 @@
       pathname = new URL(url).pathname.toLowerCase();
     } catch {}
 
+    const isMetaCdn = isInstagramMetaCdnUrl(url);
+    const isMetaRange = isMetaCdn && hasMetaByteRangeParams(url);
+    const metaEfg = isMetaCdn ? parseMetaEfgHint(url) : null;
+
     if (
       ext === 'm3u8' ||
       rawCt === 'application/vnd.apple.mpegurl' ||
@@ -1161,11 +1283,17 @@
       streamType = 'dash';
       isPlaylist = true;
     } else if (rawCt.startsWith('video/')) {
-      streamType = 'video';
+      streamType = metaEfg?.isAudio ? 'audio' : 'video';
     } else if (rawCt.startsWith('audio/')) {
       streamType = 'audio';
     } else if ((!rawCt || rawCt === 'application/octet-stream' || rawCt === 'binary/octet-stream') && DIRECT_MEDIA_EXTENSIONS.has(ext)) {
-      streamType = ['mp3', 'm4a', 'aac', 'opus', 'flac', 'ogg', 'wav'].includes(ext) ? 'audio' : 'video';
+      streamType = metaEfg?.isAudio || ['mp3', 'm4a', 'aac', 'opus', 'flac', 'ogg', 'wav'].includes(ext) ? 'audio' : 'video';
+    } else if (
+      isMetaCdn &&
+      (!rawCt || rawCt === 'application/octet-stream' || rawCt === 'binary/octet-stream') &&
+      (isMetaRange || metaEfg?.isVideo || metaEfg?.isAudio || isMetaVideoPath(pathname))
+    ) {
+      streamType = metaEfg?.isAudio ? 'audio' : 'video';
     } else if (PLAYLIST_EXTENSIONS.has(ext)) {
       streamType = ext === 'm3u8' ? 'hls' : 'dash';
       isPlaylist = true;
@@ -1173,18 +1301,27 @@
 
     if (!streamType) return null;
 
+    const hasContentRangeTotal = Boolean((resHeaders['content-range'] || '').match(/\/(\d+)\s*$/));
     const size = parseResponseSize(resHeaders);
     const minBytes = (settingsCache.minSizeKb || 100) * 1024;
-    if (!isPlaylist && size > 0 && size < minBytes) {
+    // Meta/Instagram MSE players fetch small byte-range chunks (?bytestart=...&byteend=...)
+    // whose Content-Length is only the chunk size, not the full media file size.
+    if (!isPlaylist && !isMetaRange && size > 0 && size < minBytes) {
       return null;
     }
+
+    const canonicalUrl = isMetaRange ? stripMetaByteRangeParams(url) : url;
+    const reportedSize = isMetaRange && !hasContentRangeTotal ? null : (size > 0 ? size : null);
 
     return {
       streamType,
       isPlaylist,
-      mimeType: rawCt || (streamType === 'hls' ? 'application/vnd.apple.mpegurl' : 'video/mp4'),
-      size: size > 0 ? size : null,
-      qualityHint: extractQualityHint(url, streamType)
+      canonicalUrl,
+      mimeType: rawCt && !rawCt.endsWith('octet-stream')
+        ? rawCt
+        : (streamType === 'hls' ? 'application/vnd.apple.mpegurl' : streamType === 'audio' ? 'audio/mp4' : 'video/mp4'),
+      size: reportedSize,
+      qualityHint: metaEfg?.qualityHint || extractQualityHint(canonicalUrl, streamType)
     };
   }
 
@@ -1287,14 +1424,15 @@
           cookieStoreId
         );
 
-        const normUrl = normalizeUrl(details.url);
+        const captureUrl = media.canonicalUrl || details.url;
+        const normUrl = normalizeUrl(captureUrl);
         const list = tabStreams.get(details.tabId) || [];
         const existingIdx = list.findIndex((s) => normalizeUrl(s.url) === normUrl && (s.frameId ?? 0) === frameId);
 
         const streamEntry = {
           id: existingIdx >= 0 ? list[existingIdx].id : `st_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          url: details.url,
-          origin: safeOrigin(details.url),
+          url: captureUrl,
+          origin: safeOrigin(captureUrl),
           pageUrl,
           pageTitle,
           tabId: details.tabId,
@@ -1302,7 +1440,7 @@
           cookieStoreId,
           mimeType: media.mimeType,
           streamType: media.streamType,
-          size: media.size,
+          size: media.size ?? (existingIdx >= 0 ? list[existingIdx].size : null),
           qualityHint: media.qualityHint,
           headers,
           detectedAt: Date.now()
@@ -1310,20 +1448,40 @@
 
         if (existingIdx >= 0) {
           list[existingIdx] = streamEntry;
+        } else if (streamEntry.streamType === 'audio') {
+          // Keep video/HLS/DASH tracks ahead of audio-only DASH chunks in the tab list
+          const firstAudioIdx = list.findIndex((s) => s.streamType === 'audio');
+          if (firstAudioIdx >= 0) {
+            list.splice(firstAudioIdx, 0, streamEntry);
+          } else {
+            list.push(streamEntry);
+          }
+          if (list.length > 30) list.length = 30;
         } else {
           list.unshift(streamEntry);
           if (list.length > 30) list.length = 30;
         }
         tabStreams.set(details.tabId, list);
 
-        // Notify content script immediately (strip raw cookie/auth from DOM broadcast)
+        // Notify content script & open popup immediately (strip raw cookie/auth from broadcast)
+        const streamBroadcast = {
+          type: 'SIPHRA_STREAM_DETECTED',
+          stream: sanitizeStreamForSession(streamEntry),
+          streams: list.map(sanitizeStreamForSession)
+        };
         if (api.tabs?.sendMessage && details.tabId >= 0) {
+          void sendTabMessage(details.tabId, streamBroadcast);
+        }
+        if (api.runtime?.sendMessage) {
           try {
-            api.tabs.sendMessage(details.tabId, {
-              type: 'SIPHRA_STREAM_DETECTED',
-              stream: sanitizeStreamForSession(streamEntry),
-              streams: list.map(sanitizeStreamForSession)
-            }, () => { void api.runtime?.lastError; });
+            if (globalThis.browser) {
+              Promise.resolve(api.runtime.sendMessage(streamBroadcast)).catch(() => {});
+            } else {
+              const ret = api.runtime.sendMessage(streamBroadcast, () => {
+                void api.runtime?.lastError;
+              });
+              ret?.catch?.(() => {});
+            }
           } catch {}
         }
 
@@ -1386,7 +1544,7 @@
   // --- Tab Lifecycle Cleanup ---
   if (api.tabs?.onRemoved) {
     api.tabs.onRemoved.addListener(async (tabId) => {
-      await hydrateSession();
+      try { await hydrateSession(); } catch { return; }
       tabStreams.delete(tabId);
       tabUrlTrack.delete(tabId);
       tabCookieStoreMap.delete(tabId);
@@ -1402,15 +1560,31 @@
         tabCookieStoreMap.set(tabId, tab.cookieStoreId);
       }
       if (!changeInfo.url) return;
-      await hydrateSession();
+      try { await hydrateSession(); } catch { return; }
       const prev = tabUrlTrack.get(tabId) || tabStreams.get(tabId)?.[0]?.pageUrl || '';
       tabUrlTrack.set(tabId, changeInfo.url);
       if (prev && isSignificantUrlChange(prev, changeInfo.url)) {
-        tabStreams.delete(tabId);
-        clearTabCaches(tabId);
-        await persistSessionStreams();
-        await updateBadge(tabId);
-        fetchBridge(`/api/ext/sniffed?tabId=${encodeURIComponent(tabId)}`, 'DELETE', null, 800).catch(() => {});
+        if (isInstagramHost(prev) && isInstagramHost(changeInfo.url)) {
+          // Instagram Reels/Feed preloads the next video into MSE before history.pushState updates the URL;
+          // retain recently buffered streams for this tab instead of wiping them on SPA scroll.
+          const cutoff = Date.now() - 30000;
+          const kept = (tabStreams.get(tabId) || [])
+            .filter((s) => s && typeof s.detectedAt === 'number' && s.detectedAt >= cutoff)
+            .slice(0, 12);
+          if (kept.length > 0) {
+            tabStreams.set(tabId, kept);
+          } else {
+            tabStreams.delete(tabId);
+          }
+          await persistSessionStreams();
+          await updateBadge(tabId);
+        } else {
+          tabStreams.delete(tabId);
+          clearTabCaches(tabId);
+          await persistSessionStreams();
+          await updateBadge(tabId);
+          fetchBridge(`/api/ext/sniffed?tabId=${encodeURIComponent(tabId)}`, 'DELETE', null, 800).catch(() => {});
+        }
       }
     });
   }
@@ -1468,7 +1642,7 @@
 
     const effectiveSize = (typeof item.fileSize === 'number' && item.fileSize > 0)
       ? item.fileSize
-      : (cachedRes?.contentLength || 0);
+      : (item.totalBytes > 0 ? item.totalBytes : cachedRes?.contentLength || 0);
     if (effectiveSize > 102400) return true;
     if (cachedRes?.isAttachment) return true;
 
@@ -1549,7 +1723,7 @@
         null
       );
       const resolvedName = extractBasename(explicitFilename || item.filename || cachedRes?.filenameFromDisposition || '');
-      const effectiveSize = item.fileSize > 0 ? item.fileSize : (cachedRes?.contentLength || undefined);
+      const effectiveSize = item.fileSize > 0 ? item.fileSize : (item.totalBytes > 0 ? item.totalBytes : cachedRes?.contentLength || undefined);
       const clientJobId = createClientJobId();
       const payload = {
         clientJobId,
@@ -1594,36 +1768,26 @@
     }
   }
 
-  if (api.downloads?.onCreated) {
-    api.downloads.onCreated.addListener(async (item) => {
-      try {
-        await hydrateSession();
-        if (!settingsCache.autoCapture) return;
-        if (!shouldInterceptDownload(item)) return;
-        await interceptBrowserDownload(item);
-      } catch {}
-    });
+  // Firefox has no filename event. Use the initial filename and response metadata here.
+  // Firefox/Zen only exposes onCreated. Both Chromium events share the same
+  // eligibility checks and interceptBrowserDownload claims the ID before I/O.
+  async function handleDownload(item) {
+    try {
+      await hydrateSession();
+      if (settingsCache.autoCapture && shouldInterceptDownload(item)) {
+        await interceptBrowserDownload(item, item.filename);
+      }
+    } catch {
+      // Leave the native download alone when settings are unavailable.
+    }
   }
 
-  // Chromium fallback for dynamic endpoints (/download.php?id=1) whose filename/extension only resolves via Content-Disposition
-  if (api.downloads?.onDeterminingFilename) {
-    api.downloads.onDeterminingFilename.addListener((item, suggest) => {
-      // Never block Chromium's native filename suggestion on Siphra bridge I/O
-      try {
-        if (typeof suggest === 'function') suggest();
-      } catch {}
-      (async () => {
-        try {
-          await hydrateSession();
-          if (settingsCache.autoCapture && !handledDownloadIds.has(item.id) && shouldInterceptDownload(item)) {
-            await interceptBrowserDownload(item, item.filename);
-          }
-        } catch {
-          // ignore
-        }
-      })();
-    });
-  }
+  api.downloads?.onCreated?.addListener(handleDownload);
+  api.downloads?.onDeterminingFilename?.addListener?.((item, suggest) => {
+    // Never block Chromium's filename suggestion on bridge I/O.
+    try { suggest(); } catch {}
+    void handleDownload(item);
+  });
 
   // --- Right-Click Context Menus ---
   function ensureContextMenus() {
@@ -1682,7 +1846,7 @@
 
   if (api.contextMenus?.onClicked) {
     api.contextMenus.onClicked.addListener(async (info, tab) => {
-      await hydrateSession();
+      try { await hydrateSession(); } catch { return; }
       const tabId = tab?.id ?? -1;
       const frameId = typeof info.frameId === 'number' ? info.frameId : 0;
       const pageUrl = info.pageUrl || tab?.url || '';
@@ -2057,13 +2221,13 @@
   }
 
   // Initialize
+  ensureHeartbeatAlarm();
   hydrateSession().then(() => {
-    ensureHeartbeatAlarm();
     const shouldCheckNow = !extensionTokenCache || (Date.now() - lastHeartbeatTs >= HEARTBEAT_MIN_GAP_MS);
     if (shouldCheckNow) {
       heartbeatAndVerifyToken({ force: false, allowPair: true, timeoutMs: 1500 }).catch(() => {});
     }
-  });
+  }).catch(() => {});
   registerWebRequestListeners();
   if (globalThis.browser) {
     ensureContextMenus();

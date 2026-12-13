@@ -2,6 +2,31 @@
   'use strict';
 
   const language = document.querySelector('#language');
+  const menu = document.querySelector('#menu');
+  const nav = document.querySelector('#navigation');
+  const compact = matchMedia('(max-width: 620px)');
+  const navLabel = nav.getAttribute('aria-label');
+  const menuOpen = () => menu.getAttribute('aria-expanded') === 'true';
+  const closeMenu = () => menu.setAttribute('aria-expanded', 'false');
+  menu.hidden = false;
+  menu.onclick = () => menu.setAttribute('aria-expanded', String(!menuOpen()));
+  compact.addEventListener('change', closeMenu);
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target)) closeMenu();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (menuOpen()) {
+      closeMenu();
+      menu.focus();
+      return;
+    }
+    const details = event.target.closest('details[open]');
+    if (details) {
+      details.open = false;
+      details.querySelector('summary').focus();
+    }
+  });
   const pause = document.querySelector('#pause');
   const figure = document.querySelector('#stream');
   const canvas = figure.querySelector('canvas');
@@ -13,21 +38,29 @@
   function updateControls() {
     pause.hidden = reduced.matches;
     pause.textContent = english ? (paused ? 'Play' : 'Pause') : (paused ? 'Oynat' : 'Duraklat');
+    pause.setAttribute('aria-label', english
+      ? (paused ? 'Play transfer simulation' : 'Pause transfer simulation')
+      : (paused ? 'Oynat, indirme simülasyonu' : 'Duraklat, indirme simülasyonu'));
   }
   language.hidden = false;
-  language.onclick = () => {
-    english = !english;
+  function setLanguage(en) {
+    english = en;
     document.documentElement.lang = english ? 'en' : 'tr';
     document.title = 'Siphra Alpha · ' + (english ? 'Download manager for Windows' : 'Windows indirme yöneticisi');
     language.textContent = english ? 'TR' : 'EN';
     language.lang = english ? 'tr' : 'en';
-    language.setAttribute('aria-label', english ? 'Türkçe' : 'English');
+    language.setAttribute('aria-label', english ? 'TR · Türkçe' : 'EN · English');
+    nav.setAttribute('aria-label', english ? nav.dataset.labelEn : navLabel);
     for (const [node, tr] of translations) node.textContent = english ? node.dataset.en : tr;
     updateControls();
+  }
+  language.onclick = () => {
+    setLanguage(!english);
+    try { localStorage.setItem('siphra_site_lang', document.documentElement.lang); } catch {}
   };
+  try { setLanguage(localStorage.getItem('siphra_site_lang') === 'en'); } catch { setLanguage(false); }
 
-  // Each segment is a short piece of a lane, a packet trail or a transfer.
-  // Both renderers consume the same coordinates in CSS pixels.
+  // Draw the transfer demo locally with the browser's Canvas API.
   const lanes = 16;
   const steps = 144;
   const capacity = lanes * steps + 512;
@@ -112,85 +145,7 @@
     }
   }
 
-  let gpu = null;
-  let attempted = false;
-  async function enableWebGL() {
-    if (attempted || !window.WebGL2RenderingContext || !navigator.onLine) return;
-    attempted = true;
-    const surface = document.createElement('canvas');
-    surface.setAttribute('aria-hidden', 'true');
-    let renderer, geometry, material;
-    function fallback() {
-      gpu = null;
-      surface.remove();
-      canvas.hidden = false;
-      geometry?.dispose();
-      material?.dispose();
-      renderer?.dispose();
-      drawCanvas();
-    }
-    try {
-      const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js');
-      if (reduced.matches || !visible || paused || document.hidden) {
-        attempted = false;
-        return;
-      }
-      const context = surface.getContext('webgl2', { antialias: true, alpha: false });
-      if (!context) return;
-      renderer = new THREE.WebGLRenderer({ canvas: surface, context, antialias: true });
-      renderer.setClearColor(0x08090D);
-      const scene = new THREE.Scene();
-      const camera = new THREE.Camera();
-      geometry = new THREE.InstancedBufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute([0,-1,0, 1,-1,0, 1,1,0, 0,1,0], 3));
-      geometry.setIndex([0,1,2, 2,3,0]);
-      const line = new THREE.InstancedBufferAttribute(endpoints, 4).setUsage(THREE.DynamicDrawUsage);
-      const ink = new THREE.InstancedBufferAttribute(styles, 3).setUsage(THREE.DynamicDrawUsage);
-      geometry.setAttribute('line', line);
-      geometry.setAttribute('ink', ink);
-      const size = new THREE.Vector2();
-      material = new THREE.ShaderMaterial({
-        transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-        uniforms: { size: { value: size } },
-        vertexShader: `
-          attribute vec4 line;
-          attribute vec3 ink;
-          uniform vec2 size;
-          varying vec4 tint;
-          void main() {
-            vec2 delta = line.zw - line.xy;
-            vec2 normal = normalize(vec2(-delta.y, delta.x));
-            vec2 p = mix(line.xy, line.zw, position.x) + normal * position.y * ink.x * .5;
-            gl_Position = vec4((p / size * 2. - 1.) * vec2(1., -1.), 0., 1.);
-            tint = vec4(mix(vec3(143.,211.,232.), vec3(236.,238.,243.), ink.z) / 255., ink.y);
-          }`,
-        fragmentShader: `
-          varying vec4 tint;
-          void main() { gl_FragColor = tint; }`
-      });
-      material.forceSinglePass = true;
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      surface.addEventListener('webglcontextlost', fallback, { once: true });
-      renderer.debug.onShaderError = () => { throw new Error('Stream shader unavailable'); };
-      gpu = () => {
-        if (size.x !== width || size.y !== height || renderer.getPixelRatio() !== dpr) {
-          size.set(width, height);
-          renderer.setPixelRatio(dpr);
-          renderer.setSize(width, height, false);
-        }
-        line.needsUpdate = ink.needsUpdate = true;
-        geometry.instanceCount = count;
-        renderer.render(scene, camera);
-      };
-      gpu();
-      canvas.hidden = true;
-      canvas.after(surface);
-    } catch {
-      fallback();
-    }
-  }
+
 
   let visible = !('IntersectionObserver' in window);
   let frame = 0;
@@ -198,8 +153,7 @@
   let last = 0;
   function draw() {
     compose(elapsed);
-    if (gpu) gpu();
-    else drawCanvas();
+    drawCanvas();
   }
   function tick(now) {
     if (now - last >= 1000 / 30) {
@@ -214,12 +168,11 @@
     last = 0;
     updateControls();
     if (!visible || document.hidden || paused || reduced.matches) return;
-    enableWebGL();
     frame = requestAnimationFrame(tick);
   }
   function resize() {
-    width = Math.max(1, figure.clientWidth);
-    height = Math.max(1, figure.clientHeight);
+    width = Math.max(1, canvas.clientWidth);
+    height = Math.max(1, canvas.clientHeight);
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
@@ -228,7 +181,6 @@
   pause.onclick = () => { paused = !paused; sync(); };
   reduced.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
-  window.addEventListener('online', sync);
   window.addEventListener('resize', resize);
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {

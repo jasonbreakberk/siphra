@@ -2168,7 +2168,21 @@ function assertSufficientDiskSpace(targetDir, requiredBytes, options = {}) {
   return info;
 }
 
+// Node filesystem errors and native tool diagnostics use different disk quota messages.
+function isDiskFull(err) {
+  return ['DISK_FULL', 'ENOSPC', 'EDQUOT'].includes(err?.code) ||
+    /\b(?:ENOSPC|EDQUOT|DISK_FULL)\b|no space left on device|disk quota exceeded|not enough space on the disk|disk full/i.test(err?.message || '');
+}
+
+function normalizeDiskError(err) {
+  if (!isDiskFull(err) || err.code === 'DISK_FULL') return err;
+  return Object.assign(new Error('DISK_FULL: Diskte boş alan veya yazma kotası kalmadı.', { cause: err }),
+    { code: 'DISK_FULL' });
+}
+
 module.exports = {
+  isDiskFull,
+  normalizeDiskError,
   DEFAULT_CATEGORIES,
   CATEGORY_MAP,
   MIME_TO_EXT,

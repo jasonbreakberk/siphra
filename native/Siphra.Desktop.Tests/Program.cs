@@ -4,12 +4,14 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Siphra.Desktop;
+using Shell = Siphra.Desktop.Program;
 
 namespace Siphra.Desktop.Tests;
 
@@ -33,6 +35,13 @@ internal static class Program
         RunTest("Finding #40: IsLoopbackEngineHttpUri restricts WebResourceRequested token header strictly", TestTokenHeaderOriginPolicy);
         RunTest("Finding #22: ReadAdminApiToken prefers VOLTDM_API_TOKEN over data/settings.json", TestTokenPrecedence);
 
+        RunTest("Tray tooltip and desktop release versions", TestDesktopVersion);
+        RunTest("CLI HTTP(S) validation and exact length boundary", TestCliUrls);
+        RunTest("Dialog receives a JSON literal without executable URL text", TestDialogScript);
+        await RunAsyncTest("Local pipe forwards URLs intact and rejects invalid arguments", TestUrlPipeAsync);
+        await RunAsyncTest("URL forwarding retries startup and tolerates a stalled client", TestBusyUrlPipeAsync);
+        RunTest("Tray counts and safe 63-character limit", TestTrayTooltip);
+        await RunAsyncTest("Tray commands authenticate loopback POSTs and handle failures", TestTrayCommandsAsync);
         Console.WriteLine($"Summary: {_passed} passed, {_failed} failed.");
         return _failed == 0 ? 0 : 1;
     }
@@ -443,6 +452,162 @@ internal static class Program
         finally
         {
             SafeDeleteDir(tempRoot);
+        }
+    }
+
+    private static void TestCliUrls()
+    {
+        string limit = "https://example.com/".PadRight(4096, 'a');
+        foreach (string url in new[] { "http://localhost:8080/", "HTTPS://example.com/file.zip?x=1&y=%20#part",
+                     "https://[::1]/file", limit })
+            Assert(Shell.IsDownloadUrl(url), "Valid HTTP(S) URL rejected");
+        foreach (string? url in new string?[] { null, "", "--tray", "javascript:alert(1)", "file:///C:/test.zip",
+                     "ftp://example.org", "//example.org", "https://", "https://bad host/", "http://host:99999/",
+                     "https://example.org/a\rb", "https://example.org/\n", "https://example.org/\t",
+                     "https://example.org/\0", "https://example.org/\u007f", "https://example.org/\u0085",
+                     " https://example.org", "https://example.org/\\x", limit + "a" })
+            Assert(!Shell.IsDownloadUrl(url), "Invalid CLI argument accepted");
+    }
+
+    private static void TestDialogScript()
+    {
+        const string url = "https://example.com/');alert(1);//?a=1&b=2";
+        string script = MainForm.AddDialogScript(url);
+        Assert(script.Contains(JsonSerializer.Serialize(url)), "Expected JSON-encoded argument");
+        Assert(!script.Contains(url), "Raw URL embedded in script");
+        Assert(MainForm.AddDialogScript(null).Contains("const url = null;"), "Tray action should leave input alone");
+    }
+
+    private static async Task TestUrlPipeAsync()
+    {
+        string name = "Siphra.Test." + Guid.NewGuid().ToString("N");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listener = Shell.ListenForUrlsAsync(name, url => received.TrySetResult(url), timeout.Token);
+        try
+        {
+            Assert(!await Shell.ForwardUrlAsync(name, "javascript:alert(1)"), "Unsafe scheme forwarded");
+            string url = "https://example.com/ç?token=a%2Fb&x=2#".PadRight(4096, 'z');
+            Assert(await Shell.ForwardUrlAsync(name, url), "Pipe write failed");
+            Assert(await received.Task.WaitAsync(timeout.Token) == url, "URL changed during forwarding");
+        }
+        finally
+        {
+            timeout.Cancel();
+            await listener;
+        }
+    }
+
+    private static async Task TestBusyUrlPipeAsync()
+    {
+        string name = "Siphra.Test." + Guid.NewGuid().ToString("N");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var urls = Enumerable.Range(0, 13).Select(i => $"https://example.com/{i}").ToArray();
+        var received = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = Shell.ForwardUrlAsync(name, urls[0]);
+        await Task.Delay(500, timeout.Token);
+        var listener = Shell.ListenForUrlsAsync(name, url =>
+        {
+            received.Add(url);
+            if (received.Count == urls.Length) ready.TrySetResult();
+        }, timeout.Token);
+        try
+        {
+            Assert(await first, "Did not retry after initial connect timeout");
+            using var stalled = new System.IO.Pipes.NamedPipeClientStream(".", name, System.IO.Pipes.PipeDirection.Out);
+            await stalled.ConnectAsync(timeout.Token);
+            var writes = await Task.WhenAll(urls.Skip(1).Select(url => Shell.ForwardUrlAsync(name, url)));
+            Assert(writes.All(ok => ok), "Concurrent write failed");
+            await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(1500));
+            Assert(received.Order().SequenceEqual(urls.Order()), "Missing or duplicate URLs");
+        }
+        finally
+        {
+            timeout.Cancel();
+            await listener;
+        }
+    }
+
+    private static void TestTrayTooltip()
+    {
+        Assert(MainForm.FormatTrayTooltip(0, 0) == MainForm.TrayTooltip, "Idle tooltip changed");
+        Assert(MainForm.FormatTrayTooltip(2, 7) == MainForm.TrayTooltip + " | 2 aktif, 7 sırada", "Wrong counts");
+        Assert(MainForm.FormatTrayTooltip(0, 1).Contains("1 sırada"), "Queued-only state missing");
+        Assert(MainForm.FormatTrayTooltip(int.MaxValue, int.MaxValue).Length <= 63, "Status overflow");
+        string boundary = new string('x', 63);
+        Assert(MainForm.ClampTooltip(boundary) == boundary, "Exact limit truncated");
+        Assert(MainForm.ClampTooltip(boundary + "more") == boundary, "Long tooltip not clamped");
+        Assert(MainForm.ClampTooltip(boundary[..62] + "\U00010400") == boundary[..62], "Split UTF-16 pair");
+    }
+
+    private static void TestDesktopVersion()
+    {
+        var assembly = typeof(MainForm).Assembly;
+        Assert(MainForm.TrayTooltip == "Siphra v0.1.1-alpha", "Unexpected tray version");
+        Assert(assembly.GetName().Version?.ToString() == "0.1.1.0", "Unexpected assembly version");
+        Assert(assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version == "0.1.1.0", "Unexpected file version");
+    }
+
+    private static async Task TestTrayCommandsAsync()
+    {
+        string root = CreateTempDir();
+        string? previous = Environment.GetEnvironmentVariable("SIPHRA_API_TOKEN");
+        string? legacy = Environment.GetEnvironmentVariable("VOLTDM_API_TOKEN");
+        try
+        {
+            const string token = "tray-test-token-012345";
+            Environment.SetEnvironmentVariable("SIPHRA_API_TOKEN", token);
+            Environment.SetEnvironmentVariable("VOLTDM_API_TOKEN", null);
+            Directory.CreateDirectory(Path.Combine(root, "src", "server"));
+            File.WriteAllText(Path.Combine(root, "src", "server", "index.js"), "// stub");
+            Directory.CreateDirectory(Path.Combine(root, "data"));
+            string lockPath = Path.Combine(root, "data", "siphra.lock");
+            var identity = new { pid = Environment.ProcessId, instanceId = "tray", port = 45992,
+                product = "Siphra", protocolVersion = "1.0", ok = true };
+            string health = JsonSerializer.Serialize(identity);
+            File.WriteAllText(lockPath, health);
+            var posts = new List<string>();
+            using var handler = new StubHttpHandler(req =>
+            {
+                if (req.Method == HttpMethod.Get)
+                {
+                    Assert(!req.Headers.Contains("X-Siphra-Token"), "Health probe must be anonymous");
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(health) };
+                }
+                posts.Add(req.RequestUri!.AbsoluteUri);
+                Assert(req.Method == HttpMethod.Post, "Expected POST");
+                Assert(req.Headers.GetValues("X-Siphra-Token").Single() == token, "Wrong admin token");
+                Assert(req.Headers.GetValues("X-Siphra-Client").Single() == "siphra-desktop", "Wrong client");
+                return posts.Count switch
+                {
+                    3 => new HttpResponseMessage(HttpStatusCode.Forbidden),
+                    4 => throw new HttpRequestException("Offline"),
+                    5 => throw new TaskCanceledException("Timeout"),
+                    _ => new HttpResponseMessage(HttpStatusCode.OK)
+                };
+            });
+            using var mgr = new EngineManager(identity.port, root, false, handler);
+            Assert((await mgr.EnsureRunningAsync()).Ok, "Stub engine should be recognized");
+            Assert(await mgr.SetAllDownloadsPausedAsync(true), "Pause failed");
+            Assert(await mgr.SetAllDownloadsPausedAsync(false), "Resume failed");
+            Assert(posts[0] == "http://127.0.0.1:45992/api/downloads/pause-all", "Wrong pause URL");
+            Assert(posts[1] == "http://127.0.0.1:45992/api/downloads/resume-all", "Wrong resume URL");
+            Assert(!await mgr.SetAllDownloadsPausedAsync(true), "Rejected request must fail");
+            Assert(!await mgr.SetAllDownloadsPausedAsync(true), "Offline request must fail");
+            Assert(!await mgr.SetAllDownloadsPausedAsync(false), "Timeout must fail");
+            Environment.SetEnvironmentVariable("SIPHRA_API_TOKEN", null);
+            Assert(!await mgr.SetAllDownloadsPausedAsync(false), "Missing token must fail");
+            Environment.SetEnvironmentVariable("SIPHRA_API_TOKEN", token);
+            File.WriteAllText(lockPath, "{}");
+            Assert(!await mgr.SetAllDownloadsPausedAsync(true), "Unverified engine must fail");
+            Assert(posts.Count == 5, "No POST allowed without token or verified engine");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SIPHRA_API_TOKEN", previous);
+            Environment.SetEnvironmentVariable("VOLTDM_API_TOKEN", legacy);
+            SafeDeleteDir(root);
         }
     }
 

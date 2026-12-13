@@ -21,7 +21,8 @@ $ReleaseDir = Join-Path $ProjDir "release"
 $StagingRoot = Join-Path $ReleaseDir "staging"
 $PkgDirName = "Siphra-Portable-win-x64"
 $PkgDir = Join-Path $StagingRoot $PkgDirName
-$ProductVersion = "1.0.0"
+$PkgJson = Get-Content -Raw (Join-Path $ProjDir "package.json") | ConvertFrom-Json
+$ProductVersion = if ($PkgJson.version) { [string]$PkgJson.version } else { "0.1.0-alpha.1" }
 
 if ([string]::IsNullOrWhiteSpace($OutZip)) {
     $OutZip = Join-Path $ReleaseDir "Siphra-Portable-win-x64.zip"

@@ -24,7 +24,9 @@ a, button { color: inherit; text-decoration: none; transition: color .16s, backg
 nav, footer, button { color: var(--muted); }
 button { border: 0; background: transparent; cursor: pointer; font: inherit; padding: 6px; }
 a:hover, button:hover, .guide a { color: var(--ice); }
-:focus-visible { outline: 2px solid var(--ice); outline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--ice); outline-offset: 4px; }
+button, nav a, .source { min-height: 44px; align-content: center; }
+#menu { display: none; }
 .source { padding-left: 24px; border-left: var(--line); }
 .hero { position: relative; display: flex; align-items: center; min-height: clamp(530px, 69vh, 740px); padding-block: 80px; }
 .copy { width: 55%; z-index: 1; }
@@ -32,7 +34,7 @@ a:hover, button:hover, .guide a { color: var(--ice); }
   color: var(--muted);
   font: 12px/1.5 "Cascadia Mono", Consolas, monospace;
 }
-.edition { gap: 14px; }
+.edition { gap: 10px; flex-wrap: wrap; }
 .edition span { color: var(--ice); padding-left: 14px; border-left: var(--line); }
 h1 { font-size: clamp(42px, 5.25vw, 75px); font-weight: 550; letter-spacing: -.055em; line-height: 1.08; margin: 22px 0; }
 h1 span:last-child { color: var(--ice); }
@@ -46,9 +48,9 @@ figure { position: absolute; right: 0; width: 51%; height: 78%; }
 canvas { display: block; width: 100%; height: 100%; }
 figcaption { justify-content: space-between; position: absolute; bottom: 0; left: 12%; right: 0; font-size: 11px; }
 .features, .guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: var(--line); padding: 52px 0 70px; }
-article { padding-inline: 10%; border-left: var(--line); }
-article:first-child { padding-left: 0; border: none; }
-article:last-child { padding-right: 0; }
+.features { gap: 0 4%; padding-block: 0; }
+article { padding: 36px 0 42px; overflow-wrap: anywhere; }
+article:nth-child(n+4) { border-top: var(--line); }
 .index { color: var(--ice); margin-bottom: 14px; letter-spacing: .06em; }
 h2, h3, summary { font-weight: 550; line-height: 1.3; letter-spacing: -.035em; }
 h2 { font-size: 23px; margin-bottom: 12px; }
@@ -62,21 +64,46 @@ h3:not(:first-child), details + details { margin-top: 32px; border-top: var(--li
 code { color: var(--ink); background: #0E1017; border: var(--line); padding: 6px 10px; display: inline-block; max-width: 100%; }
 summary { cursor: pointer; }
 footer { border-top: var(--line); }
+figcaption { gap: 18px; color: #a8afc0; }
+figcaption button, kbd {
+  border: 1px solid #343b48;
+  border-radius: 5px;
+  padding: 3px 7px;
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+}
+figcaption button { min-height: 36px; }
 @media (max-width: 860px) {
-  .hero { display: block; padding: 60px 0 30px; }
-  .copy { width: 100%; pointer-events: auto; }
+  .hero { display: block; padding: 48px 0 30px; min-height: auto; }
+  .copy { width: 100%; }
   h1 { font-size: clamp(36px, 10vw, 66px); }
   .copy p { max-width: 520px; }
-  figure { position: relative; width: 100%; height: clamp(250px, 66vw, 400px); margin-top: 20px; }
-  figcaption { left: 0; }
-  .features, .guide { display: block; padding-block: 34px; }
-  article, .guide > div { padding: 0; border: none; }
-  article + article, .guide > div { margin-top: 30px; }
+  figure { position: relative; width: 100%; height: auto; margin-top: 20px; }
+  canvas { height: clamp(180px, 46vw, 320px); }
+  figcaption { position: static; }
+  .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  article:nth-child(n+3) { border-top: var(--line); }
+  article:last-child { grid-column: 1 / -1; }
+  .guide { display: block; padding-block: 34px; }
+  .guide > div { padding: 0; margin-top: 24px; }
   header, footer { height: 68px; gap: 12px; }
-  nav { display: none; }
+  nav { gap: 18px; }
   .source { padding-left: 12px; }
   .actions { gap: 16px; flex-wrap: wrap; font-size: 13px; }
   .primary { padding: 11px 13px; }
+}
+@media (max-width: 620px) {
+  header, footer { height: auto; min-height: 68px; flex-wrap: wrap; gap: 4px 10px; padding-block: 10px; }
+  #menu { display: block; }
+  #menu[aria-expanded="false"]:not([hidden]) + nav { display: none; }
+  nav { order: 1; width: 100%; justify-content: space-between; border-top: var(--line); }
+  .features { display: block; }
+  article { padding-block: 26px; }
+  article + article { border-top: var(--line); }
+  .edition { font-size: 11px; }
+  .edition span { padding-left: 10px; }
+  footer span { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   a, button { transition: none; }

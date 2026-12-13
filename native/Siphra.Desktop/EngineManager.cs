@@ -65,7 +65,8 @@ internal sealed class EngineManager : IDisposable
         _devModeOverride = devModeOverride;
         _http = httpHandler != null
             ? new HttpClient(httpHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(5) }
-            : new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            : new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+                { Timeout = TimeSpan.FromSeconds(5) };
     }
 
     public int ExpectedPort { get; }
@@ -313,6 +314,37 @@ internal sealed class EngineManager : IDisposable
         finally
         {
             CleanupOwnedProcessHandle();
+        }
+    }
+
+    internal async Task<bool> SetAllDownloadsPausedAsync(bool paused, CancellationToken ct = default)
+    {
+        string? root = ProjectRoot;
+        if (root == null || ct.IsCancellationRequested) return false;
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var (healthy, _) = await CheckHealthAsync(root, _ownsServerProcess, timeout.Token).ConfigureAwait(false);
+            if (!healthy) return false;
+
+            string? token = ReadAdminApiToken(root);
+            if (string.IsNullOrWhiteSpace(token)) return false;
+
+            string path = paused ? "/api/downloads/pause-all" : "/api/downloads/resume-all";
+            using var request = new HttpRequestMessage(HttpMethod.Post, BaseUrl + path);
+            request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+            request.Headers.Add("X-Siphra-Client", "siphra-desktop");
+            request.Headers.Add("X-VoltDM-Client", "voltdm-desktop");
+            request.Headers.Add("X-Siphra-Token", token);
+            request.Headers.Add("X-VoltDM-Token", token);
+            using var response = await _http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ObjectDisposedException or FormatException)
+        {
+            return false;
         }
     }
 

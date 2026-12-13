@@ -16,6 +16,15 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="url-dropzone" class="hidden" role="status">
+    <div>
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+      </svg>
+      <strong data-i18n="list.drop">Bağlantı veya .txt liste bırak</strong>
+    </div>
+  </div>
+  <input id="list-file" type="file" accept=".json,.txt" hidden>
   <div id="app" class="app-shell">
     <!-- Top Command Bar (48px Desktop Header) -->
     <header class="topbar">
@@ -84,6 +93,10 @@
           <input id="search-input" type="search" placeholder="Ara..." data-i18n-placeholder="topbar.searchPlaceholder" autocomplete="off" />
           <kbd class="search-kbd">Ctrl+F</kbd>
         </div>
+        <button id="btn-command-palette" class="btn btn-secondary" data-i18n-title="palette.title" data-i18n-aria="palette.title" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg>
+          <kbd id="command-hint">Ctrl K</kbd>
+        </button>
         <button id="btn-ext-status-pill" class="btn btn-secondary ext-status-pill" title="Eklenti Durumu ve Hızlı Kurulum" data-i18n-title="topbar.extStatusTitle">
           <span class="dot" id="ext-status-dot"></span>
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -314,6 +327,9 @@
             </div>
             <div class="speedo-value-row">
               <span class="speedo-value tabular" id="global-speed-text">0.00 B/s</span>
+              <button id="btn-analytics" type="button" class="icon-btn" data-i18n-title="analytics.title" data-i18n-aria="analytics.title" aria-label="İndirme İstatistikleri" aria-haspopup="dialog" aria-controls="modal-analytics">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 20V12M12 20V4M19 20V8"/></svg>
+              </button>
             </div>
             <svg id="global-sparkline" class="global-sparkline" viewBox="0 0 190 24" preserveAspectRatio="none">
               <defs>
@@ -382,7 +398,7 @@
         </div>
 
         <!-- Clipboard Monitor Banner -->
-        <div id="clipboard-banner" class="clipboard-banner hidden" role="region" aria-label="Pano Bağlantısı">
+        <div id="clipboard-banner" class="clipboard-banner hidden" role="region" aria-live="polite" data-i18n-aria="clip.detected">
           <div class="clip-banner-left">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#60A5FA" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
@@ -393,11 +409,7 @@
           <div class="clip-banner-actions">
             <button type="button" id="btn-clip-probe" class="btn btn-xs btn-secondary" data-i18n="clip.probe">Analiz Et</button>
             <button type="button" id="btn-clip-download" class="btn btn-xs btn-primary-solid" data-i18n="clip.download">İndir</button>
-            <button type="button" id="btn-clip-dismiss" class="icon-btn" title="Kapat" data-i18n-title="common.close" aria-label="Kapat" data-i18n-aria="common.close">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
-              </svg>
-            </button>
+            <button type="button" id="btn-clip-dismiss" class="btn btn-xs btn-ghost" data-i18n="clip.dismiss">Yoksay</button>
           </div>
         </div>
 
@@ -409,12 +421,24 @@
                 <th class="col-check">
                   <input type="checkbox" id="select-all-checkbox" title="Tümünü Seç" data-i18n-title="table.selectAll" />
                 </th>
-                <th class="col-name" data-i18n="table.filename">Dosya Adı</th>
-                <th class="col-size" data-i18n="table.size">Boyut</th>
-                <th class="col-progress" data-i18n="table.progress">Durum &amp; İlerleme</th>
-                <th class="col-speed" data-i18n="table.speed">Hız</th>
-                <th class="col-eta" data-i18n="table.eta">Kalan Süre</th>
-                <th class="col-cat" data-i18n="table.category">Kategori</th>
+                <th class="col-name is-sortable" data-sort-key="filename" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
+                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.filename">Dosya Adı</span><span class="sort-indicator" aria-hidden="true"></span></span>
+                </th>
+                <th class="col-size is-sortable" data-sort-key="size" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
+                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.size">Boyut</span><span class="sort-indicator" aria-hidden="true"></span></span>
+                </th>
+                <th class="col-progress is-sortable" data-sort-key="progress" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
+                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.progress">Durum &amp; İlerleme</span><span class="sort-indicator" aria-hidden="true"></span></span>
+                </th>
+                <th class="col-speed is-sortable" data-sort-key="speed" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
+                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.speed">Hız</span><span class="sort-indicator" aria-hidden="true"></span></span>
+                </th>
+                <th class="col-eta is-sortable" data-sort-key="eta" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
+                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.eta">Kalan Süre</span><span class="sort-indicator" aria-hidden="true"></span></span>
+                </th>
+                <th class="col-cat is-sortable" data-sort-key="category" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
+                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.category">Kategori</span><span class="sort-indicator" aria-hidden="true"></span></span>
+                </th>
                 <th class="col-actions" data-i18n="table.actions">İşlemler</th>
               </tr>
             </thead>
@@ -579,7 +603,7 @@
                     </linearGradient>
                   </defs>
                   <path id="spark-area" fill="url(#sparkGrad)" d="" />
-                  <path id="spark-line" fill="none" stroke="var(--accent-primary)" stroke-width="1.6" stroke-linecap="round" d="M0,42 L320,42" />
+                  <path id="spark-line" fill="none" stroke="var(--accent-primary)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="M0,42 L320,42" />
                 </svg>
               </div>
             </div>
@@ -695,7 +719,58 @@
     </button>
   </div>
 
+  <div id="modal-analytics" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="analytics-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="analytics-title" data-i18n="analytics.title">İndirme İstatistikleri</h2>
+        <button type="button" class="icon-btn modal-close" data-close="modal-analytics" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+        </button>
+      </div>
+      <div id="analytics-content" class="modal-body tabular" aria-live="polite"></div>
+    </div>
+  </div>
+
   <!-- Modal 1: Add URL / Video -->
+  <div id="modal-playlist" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="playlist-heading">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="playlist-heading" data-i18n="playlist.title">Oynatma listesi</h2>
+        <button type="button" class="icon-btn modal-close" data-close="modal-playlist" aria-label="Kapat" data-i18n-aria="common.close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <form id="playlist-form" class="input-with-btn" novalidate>
+          <input type="url" id="playlist-url" autocomplete="off" data-i18n-aria="playlist.url" data-i18n-placeholder="playlist.url" />
+          <button type="submit" id="playlist-fetch" class="btn btn-secondary" data-i18n="playlist.fetch">Yükle</button>
+        </form>
+        <div id="playlist-status" role="status"></div>
+        <div id="playlist-results" class="hidden">
+          <div class="playlist-bar">
+            <strong id="playlist-name"></strong>
+            <span id="playlist-count" class="meta-badge tabular"></span>
+          </div>
+          <div class="playlist-bar">
+            <input type="search" id="playlist-search" data-i18n-aria="playlist.search" data-i18n-placeholder="playlist.search" />
+            <button type="button" id="playlist-all" class="btn btn-xs btn-ghost" data-i18n="playlist.all">Tümünü seç</button>
+            <button type="button" id="playlist-clear" class="btn btn-xs btn-ghost" data-i18n="playlist.clear">Temizle</button>
+          </div>
+          <div id="playlist-items"></div>
+          <div class="modal-footer">
+            <select id="playlist-quality" data-i18n-aria="addModal.qualityLabel">
+              <option value="best" data-i18n="playlist.best">En iyi</option>
+              <option value="1080p">1080p</option>
+              <option value="720p">720p</option>
+              <option value="audio-mp3" data-i18n="playlist.mp3">Yalnızca ses (MP3)</option>
+            </select>
+            <button type="button" id="playlist-queue" class="btn btn-primary-solid"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-add" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-title">
     <div class="modal modal-lg">
       <div class="modal-header">
@@ -724,6 +799,10 @@
               <span data-i18n="addModal.probeBtn">Analiz Et</span>
             </button>
           </div>
+          <button type="button" id="btn-load-playlist" class="btn btn-ghost btn-xs">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 5h18M3 11h10M3 17h8M16 10l6 5-6 5z"/></svg>
+            <span data-i18n="playlist.load">Oynatma listesi yükle</span>
+          </button>
           <div id="probe-status-bar" class="probe-status hidden">
             <span class="spinner"></span>
             <span id="probe-status-text" data-i18n="addModal.probing">Bağlantı analiz ediliyor...</span>
@@ -751,6 +830,22 @@
 
         <!-- Precision Video Clipper + SponsorBlock -->
         <div id="add-clip-section" class="clip-box hidden">
+          <details id="add-tracks">
+            <summary data-i18n="tracks.title">Altyazı ve ses dili</summary>
+            <div class="track-options">
+              <span data-i18n="tracks.subs">Altyazılar</span>
+              <label><input type="checkbox" id="add-sub-tr" value="tr" /> TR</label>
+              <label><input type="checkbox" id="add-sub-en" value="en" /> EN</label>
+              <label><input type="checkbox" id="add-embed-subs" disabled /><span data-i18n="tracks.embed">Altyazıları göm</span></label>
+              <label><span data-i18n="tracks.audio">Ses dili</span>
+                <select id="add-audio-lang">
+                  <option value="" data-i18n="tracks.auto">Otomatik</option>
+                  <option value="original" data-i18n="tracks.original">Orijinal</option>
+                  <option value="tr">TR</option><option value="en">EN</option>
+                </select>
+              </label>
+            </div>
+          </details>
           <div class="clip-box-head">
             <span class="clip-box-title" data-i18n="clip.sectionTitle">Kesit İndirme &amp; SponsorBlock</span>
             <span id="add-sponsor-badge" class="meta-badge badge-violet hidden"></span>
@@ -994,14 +1089,44 @@
         </button>
       </div>
 
-      <div class="modal-body">
-        <div class="tabs">
-          <button class="tab-btn active" data-settings-tab="general" data-i18n="settings.tabGeneral">Genel &amp; Motor</button>
-          <button class="tab-btn" data-settings-tab="network" data-i18n="settings.tabNetwork">Ağ &amp; Proxy</button>
-          <button class="tab-btn" data-settings-tab="categories" data-i18n="settings.tabCategories">Kategoriler &amp; Uzantılar</button>
-          <button class="tab-btn" data-settings-tab="extensions" data-i18n="settings.tabExtensions">Tarayıcı Eklentisi</button>
-          <button class="tab-btn" data-settings-tab="media" data-i18n="settings.tabMedia">Medya &amp; yt-dlp</button>
-        </div>
+      <div class="modal-body settings-modal-body">
+        <aside class="settings-sidebar" aria-label="Settings sections">
+          <div class="settings-nav-group">
+            <span class="settings-nav-label" data-i18n="settings.groupApp">UYGULAMA</span>
+            <button type="button" class="tab-btn settings-nav-btn active" data-settings-tab="general">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+              <span data-i18n="settings.tabGeneral">Genel &amp; Motor</span>
+            </button>
+            <button type="button" class="tab-btn settings-nav-btn" data-settings-tab="automation">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+              <span data-i18n="settings.tabAutomation">Zamanlayıcı &amp; Otomasyon</span>
+            </button>
+          </div>
+          <div class="settings-nav-group">
+            <span class="settings-nav-label" data-i18n="settings.groupNetwork">AĞ &amp; DOSYALAR</span>
+            <button type="button" class="tab-btn settings-nav-btn" data-settings-tab="network">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span data-i18n="settings.tabNetwork">Ağ &amp; Proxy</span>
+            </button>
+            <button type="button" class="tab-btn settings-nav-btn" data-settings-tab="categories">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span data-i18n="settings.tabCategories">Kategoriler &amp; Uzantılar</span>
+            </button>
+          </div>
+          <div class="settings-nav-group">
+            <span class="settings-nav-label" data-i18n="settings.groupIntegrations">ENTEGRASYON</span>
+            <button type="button" class="tab-btn settings-nav-btn" data-settings-tab="extensions">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+              <span data-i18n="settings.tabExtensions">Tarayıcı Eklentisi</span>
+            </button>
+            <button type="button" class="tab-btn settings-nav-btn" data-settings-tab="media">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+              <span data-i18n="settings.tabMedia">Medya &amp; yt-dlp</span>
+            </button>
+          </div>
+        </aside>
+
+        <div class="settings-content">
 
         <!-- Settings Tab 1: General & Engine -->
         <div id="settings-pane-general" class="settings-pane">
@@ -1093,7 +1218,7 @@
                 <p class="muted" data-i18n="settings.clipboardDesc">Kopyalanan indirme bağlantılarını pencere odaklandığında yakalar.</p>
               </div>
               <label class="switch">
-                <input type="checkbox" id="set-clipboard-monitor" checked />
+                <input type="checkbox" id="set-clipboard-monitor" data-i18n-aria="settings.clipboard" />
                 <span class="slider"></span>
               </label>
             </div>
@@ -1131,8 +1256,11 @@
               </label>
             </div>
           </div>
+        </div>
 
-          <div class="clip-box mt-sm">
+        <!-- Settings Tab 1B: Scheduler, Bandwidth & Automation -->
+        <div id="settings-pane-automation" class="settings-pane hidden">
+          <div class="clip-box">
             <div class="clip-box-head">
               <div style="display:flex; align-items:center; gap:8px;">
                 <span class="clip-box-title" data-i18n="settings.schedulerTitle">Zamanlayıcı / Çalışma Penceresi</span>
@@ -1158,6 +1286,52 @@
               <span data-i18n="settings.schedulerAutoStop">Çalışma penceresi dışında aktif indirmeleri otomatik duraklat</span>
             </label>
           </div>
+
+          <div class="clip-box mt-sm">
+            <div class="list-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-export-list" data-i18n="list.export">Listeyi Dışa Aktar (JSON)</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-import-list" data-i18n="list.import">URL’leri İçe Aktar (JSON/TXT)</button>
+            </div>
+            <p class="muted mt-sm" data-i18n="list.privacy">Dışa aktarırken URL parametreleri kaldırılır. Bazı bağlantıları yenilemeniz gerekebilir.</p>
+          </div>
+
+          <div class="clip-box mt-sm" id="bandwidth-schedule">
+            <div class="clip-box-head">
+              <label class="clip-box-title" for="set-bandwidth-enabled" data-i18n="bw.title">Bant genişliği zamanlayıcısı</label>
+              <label class="switch">
+                <input type="checkbox" id="set-bandwidth-enabled" data-i18n-aria="bw.title" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="set-bandwidth-start" data-i18n="bw.start">Başlangıç saati (0–23)</label>
+                <input id="set-bandwidth-start" type="number" min="0" max="23" step="1" value="0" required />
+              </div>
+              <div class="form-group">
+                <label for="set-bandwidth-end" data-i18n="bw.end">Bitiş saati (0–23)</label>
+                <input id="set-bandwidth-end" type="number" min="0" max="23" step="1" value="8" required />
+              </div>
+              <div class="form-group">
+                <label for="set-bandwidth-inside" data-i18n="bw.inside">Aralık içinde (KB/s)</label>
+                <input id="set-bandwidth-inside" type="number" min="0" max="8796093022207" step="any" value="0" required />
+              </div>
+              <div class="form-group">
+                <label for="set-bandwidth-outside" data-i18n="bw.outside">Aralık dışında (KB/s)</label>
+                <input id="set-bandwidth-outside" type="number" min="0" max="8796093022207" step="any" value="2048" required />
+              </div>
+            </div>
+            <p class="muted" data-i18n="bw.help">0 KB/s sınırı kaldırır. Saatler yereldir. Aralık gece yarısını aşabilir.</p>
+          </div>
+          <div class="form-group mt-sm">
+            <label for="set-post-download-action" data-i18n="post.title">Kuyruk tamamlandığında</label>
+            <select id="set-post-download-action">
+              <option value="none" data-i18n="post.none">İşlem yapma</option>
+              <option value="notify" data-i18n="post.notify">Bildirim göster</option>
+              <option value="sleep" data-i18n="post.sleep">Uyku moduna geç</option>
+              <option value="shutdown" data-i18n="post.shutdown">Bilgisayarı kapat</option>
+            </select>
+          </div>
         </div>
 
         <!-- Settings Tab 2: Network & Proxy -->
@@ -1182,6 +1356,26 @@
             <label for="set-user-agent" data-i18n="settings.userAgentLabel">Özel User-Agent</label>
             <input id="set-user-agent" type="text" placeholder="Varsayılan tarayıcı" data-i18n-placeholder="settings.userAgentPlaceholder" autocomplete="off" />
           </div>
+          <section class="domain-rules mt-sm">
+            <h4 data-i18n="domain.title">Siteye Özel Kurallar (Alan Adına Göre)</h4>
+            <div class="domain-add">
+              <div class="form-group">
+                <label for="domain-host" data-i18n="domain.host">Alan adı</label>
+                <input id="domain-host" type="text" placeholder="*.example.com" data-i18n-placeholder="domain.example" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="domain-connections" data-i18n="domain.connections">Maks. bağlantı</label>
+                <input id="domain-connections" type="number" min="1" max="16" value="4" />
+              </div>
+              <div class="form-group">
+                <label for="domain-speed" data-i18n="domain.speed">Hız sınırı (KB/s)</label>
+                <input id="domain-speed" type="number" min="0" max="8796093022207" step="any" value="0" />
+              </div>
+              <button type="button" class="btn btn-secondary" id="domain-add" data-i18n="domain.add">Ekle</button>
+            </div>
+            <small class="muted" data-i18n="domain.help">0 = Siteye özel hız sınırı yok. Genel ve zamanlanmış sınırlar geçerlidir.</small>
+            <div id="domain-list"></div>
+          </section>
         </div>
 
         <!-- Settings Tab 3: Categories & File Types -->
@@ -1345,6 +1539,8 @@
               <h4 data-i18n="settings.ytdlpTitle">yt-dlp Video Motoru</h4>
               <p id="media-ytdlp-info" class="muted" data-i18n="settings.checking">Kontrol ediliyor...</p>
               <button type="button" id="btn-update-ytdlp" class="btn btn-sm btn-secondary mt-sm" data-i18n="settings.updateYtdlpBtn">yt-dlp Güncelle / Kur</button>
+              <button type="button" id="btn-check-ytdlp-update" class="btn btn-sm btn-secondary mt-sm" data-i18n="settings.checkYtdlp">yt-dlp Güncellemesini Denetle</button>
+              <p id="ytdlp-update-status" class="muted" role="status"></p>
             </div>
             <div class="engine-info-card">
               <h4 data-i18n="settings.ffmpegTitle">FFmpeg Medya Birleştirici</h4>
@@ -1355,13 +1551,14 @@
 
           <div id="about-siphra-strip" class="about-strip mt-sm">
             <div>
-              <strong>Siphra v0.1.0-alpha.1 · Alpha</strong>
+              <strong>Siphra v0.1.1-alpha · Alpha</strong>
               <span class="muted" style="margin-left:8px;">MIT License · Node.js + WebView2 + yt-dlp + FFmpeg</span>
             </div>
             <button type="button" hidden id="btn-replay-onboarding" data-i18n="topbar.onboarding">Kurulum Turu</button>
             <button type="button" id="btn-shortcuts" class="btn btn-xs btn-secondary" title="Klavye Kısayolları (?)" data-i18n-title="topbar.shortcutsTitle" aria-label="Klavye Kısayolları" data-i18n-aria="topbar.shortcutsTitle" data-i18n="topbar.shortcutsTitle">Klavye Kısayolları</button>
             <button type="button" id="btn-settings-replay-onboarding" class="btn btn-xs btn-secondary" data-i18n="topbar.onboarding">Kurulum &amp; Tur</button>
           </div>
+        </div>
         </div>
       </div>
 
@@ -1624,7 +1821,7 @@
         <div class="ob-brand-lockup">
           <svg class="brand-svg" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path stroke="#ECEEF3" d="M4 6.5l8 5.5 8-5.5"/><path stroke="#8FD3E8" d="M4 12.5l8 5.5 8-5.5"/></svg>
           <span class="ob-wordmark">SIPHRA</span>
-          <span class="ob-build-tag tabular">v0.1.0-alpha.1 · Alpha</span>
+          <span class="ob-build-tag tabular">v0.1.1-alpha · Alpha</span>
         </div>
 
         <nav class="ob-step-tabs" id="ob-stepper" role="tablist" aria-label="Kurulum Adımları">
@@ -1700,6 +1897,7 @@
           </div>
 
           <div class="ob-telemetry-deck ob-stagger-3">
+            <div class="demo-caption"><strong data-i18n="ob.demo">Demo / Simülasyon</strong> <span data-i18n="ob.real">Gerçek hız ağınıza ve sunucu kapasitesine bağlıdır.</span></div>
             <div class="ob-kpi-strip">
               <div class="ob-kpi-cell">
                 <span class="ob-kpi-label" data-i18n="ob.kpiSpeed">İLERLEME</span>
@@ -1923,7 +2121,25 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+  <div id="command-palette" class="hidden" role="dialog" aria-modal="true" data-i18n-aria="palette.title">
+    <div class="command-panel">
+      <div class="command-head">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="command-search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="command-results" data-i18n-placeholder="palette.search" data-i18n-aria="palette.search" autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div id="command-results" role="listbox" data-i18n-aria="palette.title"></div>
+    </div>
+  </div>
+  <aside id="post-action-banner" class="hidden" role="alert">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+    <strong id="post-action-text"></strong>
+    <button type="button" class="btn btn-secondary" id="btn-cancel-post-action" data-i18n="common.cancel">İptal</button>
+    <span id="post-action-error"></span>
+  </aside>
+
   <script src="/siphra-stream-3d.js"></script>
+  <script src="/domainRules.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

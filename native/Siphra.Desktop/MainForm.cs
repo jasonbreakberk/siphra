@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -31,7 +33,8 @@ internal sealed class MainForm : Form
     private bool _shownOnce;
     private bool _trayHintShown;
     private bool _navigationReady;
-    private bool _pendingAddUrl;
+    private readonly Queue<string?> _pendingAddUrls = new();
+    private bool _openingDialog;
     private bool _healthCheckInProgress;
 
     private int _healthFailures;
@@ -46,10 +49,11 @@ internal sealed class MainForm : Form
         catch { return DarkBackground; }
     }
 
-    public MainForm(EventWaitHandle activateEvent, bool startMinimized)
+    public MainForm(EventWaitHandle activateEvent, bool startMinimized, string? initialUrl = null)
     {
         _activateEvent = activateEvent;
         _startMinimized = startMinimized;
+        if (initialUrl != null) _pendingAddUrls.Enqueue(initialUrl);
 
         Text = "Siphra";
         MinimumSize = new Size(1024, 680);
@@ -163,6 +167,9 @@ internal sealed class MainForm : Form
         Controls.Add(_webView);
     }
 
+    internal static string TrayTooltip => "Siphra v" + typeof(MainForm).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+
     private void InitializeTray()
     {
         _trayMenu.Renderer = DarkThemeHelper.CreateDarkMenuRenderer();
@@ -173,11 +180,28 @@ internal sealed class MainForm : Form
         openItem.Click += (_, _) => RestoreWindow();
 
         var addItem = new ToolStripMenuItem("Yeni İndirme Ekle");
-        addItem.Click += (_, _) =>
+        addItem.Click += (_, _) => RequestAddDialog(null);
+
+        var pauseItem = new ToolStripMenuItem("Pause All Downloads");
+        var resumeItem = new ToolStripMenuItem("Resume All Downloads");
+        pauseItem.Click += async (_, _) => await ChangeDownloadsAsync(paused: true);
+        resumeItem.Click += async (_, _) => await ChangeDownloadsAsync(paused: false);
+
+        async Task ChangeDownloadsAsync(bool paused)
         {
-            RestoreWindow();
-            TriggerAddUrlModal();
-        };
+            if (_isShuttingDown || !pauseItem.Enabled) return;
+            pauseItem.Enabled = resumeItem.Enabled = false;
+            var ct = _cts.Token;
+            // Keep synchronous lock and token file reads off the UI thread.
+            bool ok = await Task.Run(() => _engine.SetAllDownloadsPausedAsync(paused, ct));
+            if (_isShuttingDown || IsDisposed) return;
+            pauseItem.Enabled = resumeItem.Enabled = true;
+            if (!ok)
+            {
+                _trayIcon.ShowBalloonTip(3000, "Siphra",
+                    "İndirme komutu doğrulanamadı. Siphra'yı açıp indirmeleri kontrol edin.", ToolTipIcon.Warning);
+            }
+        }
 
         _autostartMenuItem = new ToolStripMenuItem("Windows ile Başlat")
         {
@@ -212,12 +236,15 @@ internal sealed class MainForm : Form
         _trayMenu.Items.Add(openItem);
         _trayMenu.Items.Add(addItem);
         _trayMenu.Items.Add(new ToolStripSeparator());
+        _trayMenu.Items.Add(pauseItem);
+        _trayMenu.Items.Add(resumeItem);
+        _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add(_autostartMenuItem);
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add(exitItem);
 
         _trayIcon.Icon = Icon ?? SystemIcons.Application;
-        _trayIcon.Text = "Siphra İndirme Yöneticisi";
+        _trayIcon.Text = FormatTrayTooltip(0, 0);
         _trayIcon.ContextMenuStrip = _trayMenu;
         _trayIcon.DoubleClick += (_, _) => RestoreWindow();
         _trayIcon.Visible = true;
@@ -276,8 +303,21 @@ internal sealed class MainForm : Form
         {
             bool healthy = !_engine.IsServerProcessExited &&
                            await _engine.IsHealthyAsync(_cts.Token);
-            if (healthy) _healthFailures = 0;
-            else if (!_engine.IsServerProcessExited && ++_healthFailures < 3) return;
+            if (_isShuttingDown || IsDisposed) return;
+            if (healthy)
+            {
+                _healthFailures = 0;
+                await ShowPendingDialogAsync();
+                if (_navigationReady && !_isShuttingDown)
+                    await _webView.ExecuteScriptAsync("""
+                        fetch('/api/stats/summary', {redirect:'error'})
+                          .then(r => r.ok ? r.json() : null)
+                          .then(s => chrome.webview.postMessage(['tray', s?.activeCount, s?.queuedCount]))
+                          .catch(() => chrome.webview.postMessage(['tray', null, null]));
+                        """);
+            }
+            else _trayIcon.Text = FormatTrayTooltip(0, 0);
+            if (!healthy && !_engine.IsServerProcessExited && ++_healthFailures < 3) return;
 
             if (!healthy && !_isShuttingDown && !_forceExit && !_cts.IsCancellationRequested && !IsDisposed)
             {
@@ -336,21 +376,54 @@ internal sealed class MainForm : Form
         catch { }
     }
 
-    private void TriggerAddUrlModal()
+    internal static string FormatTrayTooltip(int active, int queued)
     {
-        if (!_navigationReady || _webView.CoreWebView2 == null)
-        {
-            _pendingAddUrl = true;
-            return;
-        }
+        string text = active <= 0 && queued <= 0 ? TrayTooltip :
+            $"{TrayTooltip} | {Math.Max(0, active)} aktif, {Math.Max(0, queued)} sırada";
+        return ClampTooltip(text);
+    }
+
+    internal static string ClampTooltip(string text) =>
+        text.Length <= 63 ? text : text[..(char.IsHighSurrogate(text[62]) ? 62 : 63)];
+
+    private void RequestAddDialog(string? url)
+    {
+        if (_isShuttingDown) return;
+        RestoreWindow();
+        _pendingAddUrls.Enqueue(url);
+        _ = ShowPendingDialogAsync();
+    }
+
+    internal static string AddDialogScript(string? url) => $$"""
+        (() => {
+          const button = document.getElementById('btn-add-url');
+          const input = document.getElementById('add-url-input');
+          const modal = document.getElementById('modal-add');
+          if (!button || !input || !modal || !modal.classList.contains('hidden')) return false;
+          button.click();
+          if (modal.classList.contains('hidden')) return false;
+          const url = {{JsonSerializer.Serialize(url)}};
+          if (url !== null) {
+            input.value = url;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          return true;
+        })()
+        """;
+
+    private async Task ShowPendingDialogAsync()
+    {
+        if (_openingDialog || !_navigationReady || _isShuttingDown ||
+            !_pendingAddUrls.TryPeek(out var url) ||
+            !IsLoopbackEngineHttpUri(_webView.CoreWebView2?.Source, _engine.ExpectedPort)) return;
+        _openingDialog = true;
         try
         {
-            _webView.CoreWebView2.ExecuteScriptAsync("document.getElementById('btn-add-url')?.click()");
+            if (await _webView.ExecuteScriptAsync(AddDialogScript(url)) == "true")
+                _pendingAddUrls.Dequeue();
         }
-        catch
-        {
-            _pendingAddUrl = true;
-        }
+        catch (Exception) { /* Retry after navigation or on the next health tick. */ }
+        finally { _openingDialog = false; }
     }
 
     private static void CleanupStaleSessionFolders(string baseDataDir)
@@ -495,11 +568,22 @@ internal sealed class MainForm : Form
                     args.Cancel = true;
                     OpenExternalUrl(args.Uri);
                 }
+                else _navigationReady = false;
             };
 
             _webView.CoreWebView2.WebMessageReceived += (_, args) =>
             {
                 if (!IsLoopbackEngineHttpUri(args.Source, _engine.ExpectedPort)) return;
+                if (args.WebMessageAsJson.StartsWith("[", StringComparison.Ordinal))
+                {
+                    using var message = JsonDocument.Parse(args.WebMessageAsJson);
+                    var data = message.RootElement;
+                    if (data.GetArrayLength() == 3 && data[0].ValueKind == JsonValueKind.String && data[0].ValueEquals("tray"))
+                        _trayIcon.Text = FormatTrayTooltip(ReadCount(data[1]), ReadCount(data[2]));
+                    return;
+                }
+                static int ReadCount(JsonElement el) =>
+                    el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int n) ? n : 0;
                 var theme = args.WebMessageAsJson switch
                 {
                     "\"siphra:light\"" => "light",
@@ -513,14 +597,10 @@ internal sealed class MainForm : Form
             };
             _webView.CoreWebView2.NavigationCompleted += async (_, args) =>
             {
-                _navigationReady = args.IsSuccess;
+                _navigationReady = args.IsSuccess && IsLoopbackEngineHttpUri(_webView.CoreWebView2.Source, _engine.ExpectedPort);
                 WriteUiLog($"WebView2 NavigationCompleted: IsSuccess={args.IsSuccess} WebErrorStatus={args.WebErrorStatus} Source='{_webView.Source}' DocumentTitle='{_webView.CoreWebView2.DocumentTitle}' Handle=0x{Handle:X} Visible={Visible}");
-                if (_navigationReady && _pendingAddUrl)
-                {
-                    _pendingAddUrl = false;
-                    TriggerAddUrlModal();
-                }
                 if (!_navigationReady) return;
+                await ShowPendingDialogAsync();
                 try
                 {
                     await _webView.ExecuteScriptAsync("""
@@ -607,6 +687,7 @@ internal sealed class MainForm : Form
 
     private void StartSingleInstanceListener()
     {
+        _ = Program.ListenForUrlsAsync(Program.PipeName, RequestAddDialog, _cts.Token);
         Task.Run(() =>
         {
             var handles = new WaitHandle[] { _activateEvent, _cts.Token.WaitHandle };

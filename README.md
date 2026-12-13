@@ -1,72 +1,63 @@
-# Siphra — Public Alpha (`v0.1.0-alpha.1`)
+# Siphra
 
-**A lightweight Windows download manager and universal video grabber.**  
-Built around a zero-dependency Node.js 16-channel HTTP Range engine, a native C# WebView2 desktop shell (no Electron), and matching browser extensions for **Zen Browser / Firefox** and **Chromium** browsers.
+**v0.1.1-alpha | Public Alpha | Windows 10/11 x64**
 
-> **Status: Public Alpha (`v0.1.0-alpha.1`)**  
-> Siphra is functional and tested locally across 46 automated test suites, but it is an early alpha release. Expect rough edges, untested edge cases on specific hosts, and unsigned Windows/Firefox binaries. Please report bugs in [Issues](https://github.com/jasonbreakberk/siphra/issues).
+Siphra manages file and media downloads in a single queue. Paste a URL, send a download from your browser, or select a time range to save part of a video.
 
----
+The lightweight Windows desktop app uses WebView2. The portable ZIP includes Node.js 24.x, `yt-dlp`, `ffmpeg`, and both browser extensions. The engine has zero external npm dependencies.
 
-## Launch Preview
+[Alpha release](../../releases/tag/v0.1.1-alpha) | [Launch preview](../../releases/download/v0.1.0-alpha.1/Siphra_Alpha_Launch_1080p60.mp4) | [Contributing](CONTRIBUTING.md) | [MIT license](LICENSE)
 
-https://github.com/jasonbreakberk/siphra/releases/download/v0.1.0-alpha.1/Siphra_Alpha_Launch_1080p60.mp4
+## Run the portable build
 
-*(If your browser does not inline-play the video above, [download / watch `Siphra_Alpha_Launch_1080p60.mp4`](https://github.com/jasonbreakberk/siphra/releases/download/v0.1.0-alpha.1/Siphra_Alpha_Launch_1080p60.mp4) directly from the release assets.)*
+1. Check that the x64 .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime are installed.
+2. Download `Siphra-Portable-win-x64.zip` from the [release page](../../releases/tag/v0.1.1-alpha). Extract the entire ZIP to a writable folder.
+3. Run `Siphra.exe`, choose a download folder in setup, and add a file URL. You can skip browser integration.
 
----
+The alpha executable is unsigned. Windows SmartScreen may display a warning. Check the source of the download before running it.
 
-## What's Inside
+## Connect a browser
 
-- **16-Channel HTTP Range Engine & Work Stealing (`src/engine/httpDownloader.js`)**  
-  Splits supported downloads across up to 16 parallel connections. When a lane finishes early, it splits the largest remaining active lane mid-flight and takes half. Includes atomic publish guards, SHA-256 verification, pause/resume crash recovery, and token-bucket speed limiting.
-- **Native Windows WebView2 Shell (`native/Siphra.Desktop`)**  
-  No Electron bundle. Closing the window leaves only the lightweight local engine running in the tray.
-- **Universal Media & Stream Capture (`src/engine/mediaEngine.js`)**  
-  Integrates `yt-dlp` and `ffmpeg` for 1000+ video sites (4K/1080p60/MP3), plus a built-in parallel `.m3u8` (HLS) downloader, Video Clipper + SponsorBlock, and local Wi-Fi QR phone transfer.
-- **Zen Browser / Firefox & Chromium Extensions (`extensions/`)**  
-  100% shared codebase across Chromium (MV3) and Firefox/Zen (MV2): automatic browser download handoff (only cancels the browser download after Siphra confirms durable persistence), network stream sniffer, and a minimal `28px` Shadow DOM floating video button with keyboard-accessible dark quality menu.
-- **Automatic Folder Categorization (`src/engine/categorizer.js`)**  
-  Routes files automatically into `Video`, `Compressed`, `Programs`, `Documents`, `Music`, `Images`, and `Other` inside your Downloads folder, with custom rule support.
+Start Siphra first. Use the extension files in the extracted folder.
 
----
+| Browser | Installation |
+| --- | --- |
+| Zen Browser or Firefox (Manifest V2) | Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `extensions/firefox-zen/manifest.json`. The unsigned add-on must be loaded again after a browser restart. |
+| Chromium (Manifest V3) | Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the `extensions/chromium` folder. |
 
-## Quick Start (Windows x64 Portable)
+Open the extension popup to check the connection. The extension pairs automatically with the local bridge at `127.0.0.1:45780` by default. Each client gets its own token, so you can revoke one pairing without disconnecting the others.
 
-1. Download **`Siphra-Portable-win-x64.zip`** from the [v0.1.0-alpha.1 Release](https://github.com/jasonbreakberk/siphra/releases/tag/v0.1.0-alpha.1).
-2. Extract to any folder (e.g., `C:\Apps\Siphra`) and run **`Siphra.exe`**.
-3. Follow the 4-step first-run onboarding wizard (Engine profile, Folders, Browser extension, Review).
+The extension can hand off browser downloads and show a quality menu on supported videos. During automatic handoff, the browser download is canceled only after Siphra confirms it saved the job.
 
-### Browser Extension Setup
+## Download files and media
 
-- **Chromium (Chrome / Edge / Brave / Opera):**  
-  Download `siphra-chromium.zip` (or use `extensions/chromium` inside the portable folder) → open `chrome://extensions` → enable **Developer mode** → **Load unpacked**.
-- **Zen Browser / Firefox:**  
-  Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → select `extensions/firefox-zen/manifest.json` (or `siphra-firefox-zen.xpi`).
+- **Multi-segment HTTP.** On servers that support byte ranges, Siphra uses up to 16 parallel connections. In-flight work stealing lets an idle connection take part of a slower connection's remaining range. Hosts that ignore ranges or cap bandwidth may see little or no speedup.
+- **Integrity and disk space.** Supply an expected SHA-256 digest to verify a file before it appears at its final destination. A disk-full error (`ENOSPC`) stops the affected transfer. Free space before retrying.
+- **ZIP extraction.** Zip-Slip checks reject absolute paths and entries that would escape the extraction folder. Folder rules can sort downloads by file type.
+- **Media.** Siphra uses `yt-dlp` and `ffmpeg` to fetch and process media. Its HLS downloader fetches segments from supported `.m3u8` playlists in parallel. Use **Video Clipper** to select start and end times or enable **SponsorBlock** to skip marked segments.
 
----
+Media support varies by site and playlist. A detected stream may require authentication or use DRM. SponsorBlock depends on available community submissions.
 
-## Known Alpha Limitations
+## Control the queue
 
-- **Unsigned binaries & add-ons:** `Siphra.exe` is not code-signed yet (Windows SmartScreen may show a warning on first launch), and the Firefox/Zen `.xpi` is not AMO-signed yet (requires temporary load in release builds).
-- **Windows-first:** The native desktop shell targets Windows 10/11 x64 (`net8.0-windows` + WebView2).
-- **Throughput depends on your connection & host:** Multi-channel acceleration only helps on servers supporting `206 Partial Content` without per-IP rate caps.
+| Control | What it does |
+| --- | --- |
+| Command Palette (`Ctrl+K`) | Find and run commands from the keyboard. |
+| Bandwidth Scheduler | Set separate speed limits inside and outside a daily time window. For a night profile, choose a window that crosses midnight. |
+| Post-Download Queue Actions | Get a notification, put Windows to sleep, or shut down when the queue finishes. You have 30 seconds to cancel sleep or shutdown. |
+| Smart Clipboard URL Monitor | Opt in through Settings to see suggestions for copied HTTP or HTTPS links. Review the link before adding it. |
+| Windows tray | Reopen Siphra, add a download, toggle launch at sign-in, or exit. |
 
----
+## Build and test
 
-## Building & Testing From Source
+From the repository root in PowerShell, run `npm start` to start the engine or `npm run dev` to open the web UI as well. No `npm install` step is required.
+
+For a full Windows build, follow the [build prerequisites](CONTRIBUTING.md#build-the-portable-package) first. Exit Siphra and stop the development server before running these commands.
 
 ```powershell
-# Run all automated Node.js & C# verification suites (46 tests)
-node --test test/*.test.js
-
-# Build native Siphra.exe (requires .NET 8 SDK)
-npm run build:exe
-
-# Package portable release & verify SHA-256 manifest
-npm run package
+npm run package  # Build the desktop app, package both extensions and verify the ZIP
+node --test      # Run the Node.js test suites
+npm test         # Run end-to-end checks against the built artifacts
 ```
 
-## License
-
-MIT — see [LICENSE](./LICENSE).
+See [Contributing](CONTRIBUTING.md) for the desktop-only build, verification steps and bug report checklist.

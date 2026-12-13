@@ -17,6 +17,7 @@
  * 8. Live Desktop UI rendering & headless browser DOM verification at http://127.0.0.1:45780
  */
 
+process.env.VOLTDM_DISABLE_POWER_ACTIONS = '1';
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -26,7 +27,7 @@ const assert = require('assert');
 const { execFileSync, spawnSync } = require('child_process');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const DOWNLOADS_DIR = path.join(os.homedir(), 'Downloads');
+
 
 const categorizer = require('../src/engine/categorizer');
 const { createStore } = require('../src/engine/store');
@@ -97,7 +98,7 @@ function buildStoredZip(entries) {
 
 function recordResult(section, name, passed, details = '') {
   results.push({ section, name, passed, details });
-  const icon = passed ? '✅ PASS' : '❌ FAIL';
+  const icon = passed ? 'PASS' : 'FAIL';
   console.log(`${icon} [${section}] ${name}${details ? ` — ${details}` : ''}`);
   if (!passed) {
     throw new Error(`Test failed: [${section}] ${name} ${details}`);
@@ -441,7 +442,8 @@ async function startFixtureServer() {
         return;
       }
 
-      // If this request starts at byte 0 (initial worker 1), stream at 64 KB every 45ms.
+      // Validate the range before fast workers finish, then delay the first body.
+      res.flushHeaders();
       // Workers starting > 0 stream at 256 KB every 2ms so they finish in ~15ms and steal from worker 1!
       const isSlowInitialSegment = start === 0;
       const chunkSize = isSlowInitialSegment ? 32 * 1024 : 256 * 1024;
@@ -905,11 +907,12 @@ async function startAuthHttpProxy(expectedAuth = 'voltdm:pass123') {
 
 async function runAllTests() {
   console.log('======================================================================');
-  console.log('⚡ VoltDM Comprehensive E2E Verification Suite');
+  console.log('VoltDM Comprehensive E2E Verification Suite');
   console.log('======================================================================');
 
   const tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voltdm-e2e-data-'));
   let fixture = null;
+  let DOWNLOADS_DIR = path.join(os.homedir(), 'Downloads');
   let voltServer = null;
   let attachedToLiveServer = false;
   const createdTaskIds = new Set();
@@ -1048,6 +1051,8 @@ async function runAllTests() {
 
     if (!attachedToLiveServer) {
       const isolatedStore = createStore(tempDataDir);
+      DOWNLOADS_DIR = path.join(tempDataDir, 'Downloads');
+      fs.writeFileSync(path.join(tempDataDir, 'settings.json'), JSON.stringify({ baseDownloadDir: DOWNLOADS_DIR }));
       isolatedStore.init();
       defaultApiToken = isolatedStore.getSettings().apiToken;
       voltServer = await startServer({
@@ -1116,6 +1121,73 @@ async function runAllTests() {
     const origSetRes = await apiRequest(apiBase, 'GET', '/api/settings');
     assert.strictEqual(origSetRes.statusCode, 200);
     const origSettings = origSetRes.body.settings;
+    if (voltServer) {
+      const schedule = { enabled: true, startHour: 23, endHour: 7, insideSpeedLimitKBps: 0, outsideSpeedLimitKBps: 321 };
+      const response = await apiRequest(apiBase, 'POST', '/api/settings', {
+        bandwidthSchedule: schedule, globalSpeedLimitKBps: 111, postDownloadAction: 'sleep'
+      });
+      assert.strictEqual(response.statusCode, 200);
+      const store = voltServer.store;
+      for (const [hour, speed] of [[22, 321], [23, 0], [0, 0], [6, 0], [7, 321]]) {
+        assert.strictEqual(store.getBandwidthState(new Date(2026, 0, 1, hour)).effectiveSpeedLimitKBps, speed);
+      }
+      const summary = (await apiRequest(apiBase, 'GET', '/api/stats/summary')).body;
+      assert.deepStrictEqual(summary.bandwidthSchedule, schedule);
+      assert.strictEqual(summary.effectiveSpeedLimitKBps, response.body.settings.effectiveSpeedLimitKBps);
+      assert.strictEqual(httpEngine.httpDownloader.getGlobalSpeedLimit(), summary.effectiveSpeedLimitKBps * 1024);
+      assert.strictEqual(mediaEngine.getGlobalSpeedLimit(), summary.effectiveSpeedLimitKBps * 1024);
+      for (const bad of [{ startHour: 24 }, { enabled: 1 }, { insideSpeedLimitKBps: -1 }]) {
+        assert.strictEqual((await apiRequest(apiBase, 'POST', '/api/settings', { bandwidthSchedule: bad })).statusCode, 400);
+      }
+      store.updateSettings({ bandwidthSchedule: { enabled: false } });
+      assert.strictEqual(httpEngine.httpDownloader.getGlobalSpeedLimit(), 111 * 1024);
+      const events = await new Promise((resolve, reject) => {
+        http.get(apiBase + '/api/events', {
+          headers: { 'X-VoltDM-Token': defaultApiToken }, signal: AbortSignal.timeout(5000)
+        }, resolve).on('error', reject);
+      });
+      assert.strictEqual(events.statusCode, 200);
+      const lines = require('readline').createInterface({ input: events })[Symbol.asyncIterator]();
+      async function nextEvent(name) {
+        for (;;) {
+          const { value, done } = await lines.next();
+          assert.ok(!done, 'Missing SSE event ' + name);
+          if (!value.startsWith('data: ')) continue;
+          const message = JSON.parse(value.slice(6));
+          if (message.event === name) return message.data;
+        }
+      }
+      try {
+        const job = store.createDownload({ url: fixture.baseUrl + '/queue-test.bin', status: 'downloading',
+          savePath: path.join(tempDataDir, 'queue-test.bin') });
+        store.updateDownload(job.id, { status: 'completed' });
+        const cancel = token => apiRequest(apiBase, 'POST', '/api/system/post-action/cancel', token ? { token } : {});
+        const finished = await nextEvent('queue_finished');
+        assert.ok(finished.token);
+        assert.deepStrictEqual(finished, { action: 'sleep', countdownSec: 30, completedCount: 1, token: finished.token });
+        assert.strictEqual((await cancel('stale')).body.canceled, false);
+        assert.strictEqual((await cancel(finished.token)).body.canceled, true);
+        assert.strictEqual((await nextEvent('post_action_canceled')).token, finished.token);
+        assert.strictEqual((await cancel()).body.canceled, false);
+        store.removeDownload(job.id);
+      } finally {
+        events.destroy();
+      }
+      for (const code of ['ENOSPC', 'EDQUOT']) {
+        let writes = 0;
+        const disk = { async write() { writes++; throw Object.assign(new Error(code), { code }); } };
+        await assert.rejects(httpEngine.writeAllToFileHandle(disk, Buffer.from('test'), 0), { code: 'DISK_FULL' });
+        assert.strictEqual(writes, 1);
+        const media = new mediaEngine.MediaDownloadJob({ id: 'disk-test', url: fixture.baseUrl + '/test.mp4' });
+        media._run = async () => { throw Object.assign(new Error(code), { code }); };
+        media.start();
+        await media.whenSettled();
+        assert.strictEqual(media.task.errorCode, 'DISK_FULL');
+      }
+      store.updateSettings({ bandwidthSchedule: origSettings.bandwidthSchedule, speedLimitBps: origSettings.speedLimitBps,
+        postDownloadAction: origSettings.postDownloadAction });
+      recordResult('2. Server & Real-Time Bridge', 'Bandwidth profiles and cancellable queue action', true);
+    }
     const updSetRes = await apiRequest(apiBase, 'POST', '/api/settings', {
       connectTimeoutSec: 22,
       maxRetries: 6,
@@ -1207,6 +1279,7 @@ async function runAllTests() {
           }
         };
         socket.on('data', onData);
+        if (head?.length) onData(Buffer.alloc(0));
       });
       req.on('error', reject);
       req.end();
@@ -1325,6 +1398,8 @@ async function runAllTests() {
     // Verify extension least-privilege (allowed extension routes vs 403 on admin routes)
     const zenStatsRes = await apiRequest(apiBase, 'GET', '/api/stats/summary', null, { 'X-VoltDM-Token': zenToken });
     assert.strictEqual(zenStatsRes.statusCode, 200, 'Extension token should access /api/stats/summary');
+    const forbiddenCancel = await apiRequest(apiBase, 'POST', '/api/system/post-action/cancel', {}, { 'X-VoltDM-Token': zenToken });
+    assert.strictEqual(forbiddenCancel.statusCode, 403);
     const zenAdminSettingsRes = await apiRequest(apiBase, 'GET', '/api/settings', null, { 'X-VoltDM-Token': zenToken });
     assert.strictEqual(zenAdminSettingsRes.statusCode, 403, 'Extension token must be blocked (403) from /api/settings');
     const zenClientsListForbidden = await apiRequest(apiBase, 'GET', '/api/pair/clients', null, { 'X-VoltDM-Token': zenToken });
@@ -1632,7 +1707,7 @@ async function runAllTests() {
             '-Command',
             "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { $_.LocationURL } catch {} }"
           ],
-          { encoding: 'utf8', timeout: 8000 }
+          { encoding: 'utf8', timeout: 8000, stdio: 'pipe' }
         );
         return out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       } catch {
@@ -1650,6 +1725,7 @@ async function runAllTests() {
     );
 
     let openedTargetUrl = null;
+    let openedExplorerUrl = null;
     let lastExplorerCount = 0;
     for (let i = 0; i < 15; i++) {
       await sleep(250);
@@ -1658,19 +1734,20 @@ async function runAllTests() {
       const newCompressed = nowUrls.find((u) => !beforeExplorerUrls.has(u) && decodeURIComponent(u).toLowerCase().includes('/downloads/compressed'));
       if (newCompressed) {
         openedTargetUrl = decodeURIComponent(newCompressed);
+        openedExplorerUrl = newCompressed;
         break;
       }
     }
-    // Close any newly opened test Explorer window at /Downloads/Compressed so desktop stays clean
-    try {
+    // Only close the window opened by this test.
+    if (openedExplorerUrl) try {
       execFileSync(
         'powershell.exe',
         [
           '-NoProfile',
           '-Command',
-          "(New-Object -ComObject Shell.Application).Windows() | Where-Object { try { $_.LocationURL -match 'Downloads/Compressed' } catch { $false } } | ForEach-Object { try { $_.Quit() } catch {} }"
+          "(New-Object -ComObject Shell.Application).Windows() | Where-Object { try { $_.LocationURL -eq $env:SIPHRA_TEST_EXPLORER } catch { $false } } | ForEach-Object { try { $_.Quit() } catch {} }"
         ],
-        { encoding: 'utf8', timeout: 8000 }
+        { encoding: 'utf8', timeout: 8000, env: { ...process.env, SIPHRA_TEST_EXPLORER: openedExplorerUrl } }
       );
     } catch {}
     if (lastExplorerCount > 0 || beforeExplorerUrls.size > 0) {
@@ -2161,9 +2238,9 @@ async function runAllTests() {
     assert.ok(sharedOverlaySrc.includes('ytInitialPlayerResponse'), 'content-overlay.js missing ytInitialPlayerResponse parser');
     assert.ok(sharedOverlaySrc.includes('attachShadow'), 'content-overlay.js missing Shadow DOM isolation');
     assert.ok(sharedOverlaySrc.includes('fullscreenchange'), 'content-overlay.js missing fullscreen hiding listener');
-    assert.ok(sharedOverlaySrc.includes('VOLTDM_GET_OVERLAY_PREFS'), 'content-overlay.js missing site prefs/position integration');
-    assert.ok(sharedOverlaySrc.includes('VOLTDM_SAVE_SITE_POSITION'), 'content-overlay.js missing draggable site position save');
-    assert.ok(sharedOverlaySrc.includes('VOLTDM_SET_SITE_EXCLUDED'), 'content-overlay.js missing per-site exclude toggle');
+    assert.ok(sharedOverlaySrc.includes('SIPHRA_GET_OVERLAY_PREFS') || sharedOverlaySrc.includes('VOLTDM_GET_OVERLAY_PREFS'), 'content-overlay.js missing site prefs/position integration');
+    assert.ok(sharedOverlaySrc.includes('SIPHRA_SAVE_SITE_POSITION') || sharedOverlaySrc.includes('VOLTDM_SAVE_SITE_POSITION'), 'content-overlay.js missing draggable site position save');
+    assert.ok(sharedOverlaySrc.includes('SIPHRA_SET_SITE_EXCLUDED') || sharedOverlaySrc.includes('VOLTDM_SET_SITE_EXCLUDED'), 'content-overlay.js missing per-site exclude toggle');
 
     for (const bgRel of ['extensions/firefox-zen/background.js', 'extensions/chromium/background.js']) {
       const bgSrc = fs.readFileSync(path.join(PROJECT_ROOT, bgRel), 'utf8');
@@ -2174,7 +2251,7 @@ async function runAllTests() {
     }
     for (const popRel of ['extensions/firefox-zen/popup.js', 'extensions/chromium/popup.js']) {
       const popSrc = fs.readFileSync(path.join(PROJECT_ROOT, popRel), 'utf8');
-      assert.ok(popSrc.includes('VOLTDM_SET_SITE_EXCLUDE') && popSrc.includes('I18N'), `${popRel} missing TR/EN i18n or site exclusion`);
+      assert.ok((popSrc.includes('SIPHRA_SET_SITE_EXCLUDE') || popSrc.includes('VOLTDM_SET_SITE_EXCLUDE')) && popSrc.includes('I18N'), `${popRel} missing TR/EN i18n or site exclusion`);
     }
 
     recordResult(
@@ -2686,15 +2763,15 @@ async function runAllTests() {
     } catch {}
 
     console.log('----------------------------------------------------------------------');
-    console.log(`🧹 Cleaned up ${cleanedFiles} temporary test file(s); all 7 Downloads category folders preserved.`);
+    console.log(`Cleaned up ${cleanedFiles} temporary test file(s); all 7 Downloads category folders preserved.`);
   }
 
   console.log('======================================================================');
-  console.log(`🎉 ALL ${results.length} E2E VERIFICATION CHECKS PASSED (100%)!`);
+  console.log(`ALL ${results.length} E2E VERIFICATION CHECKS PASSED (100%)!`);
   console.log('======================================================================');
 }
 
 runAllTests().catch((err) => {
-  console.error('\n❌ E2E VERIFICATION FAILED:', err);
+  console.error('\nE2E VERIFICATION FAILED:', err);
   process.exit(1);
 });

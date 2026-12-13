@@ -49,6 +49,13 @@
       'topbar.addUrlTitle': 'Yeni İndirme veya Video Ekle (Ctrl+N)',
       'topbar.batch': 'Toplu',
       'topbar.batchTitle': 'Çoklu URL veya Kalıp İle Toplu İndir (Ctrl+B)',
+      'list.drop': 'Bağlantı veya .txt liste bırak',
+      'list.export': 'Listeyi Dışa Aktar (JSON)',
+      'list.import': 'URL’leri İçe Aktar (JSON/TXT)',
+      'list.privacy': 'Dışa aktarırken URL parametreleri kaldırılır. Bazı bağlantıları yenilemeniz gerekebilir.',
+      'list.empty': 'Geçerli bir HTTP veya HTTPS bağlantısı bulunamadı.',
+      'list.error': 'Liste okunamadı. Dosya biçimini kontrol edin.',
+      'list.skipped': 'Geçersiz veya hassas bağlantılar dışa aktarılmadı ({count}).',
       'topbar.resumeAll': 'Tümünü Başlat',
       'topbar.resumeAllTitle': 'Tüm Duraklatılmış ve Sıradaki İndirmeleri Başlat',
       'topbar.pauseAll': 'Tümünü Duraklat',
@@ -117,7 +124,70 @@
       'bulk.resume': 'Başlat',
       'bulk.pause': 'Duraklat',
       'bulk.delete': 'Sil',
-      'clip.detected': 'Panoda bağlantı algılandı:',
+      'clip.detected': 'Panoda bağlantı algılandı',
+      'palette.title': 'Komut paleti',
+      'palette.search': 'Komut veya kategori ara…',
+      'palette.empty': 'Eşleşen komut yok',
+      'palette.add': 'URL veya video ekle',
+      'playlist.load': 'Oynatma listesi yükle',
+      'playlist.title': 'Oynatma listesi',
+      'playlist.url': 'Oynatma listesi URL’si',
+      'playlist.fetch': 'Yükle',
+      'playlist.loading': 'Liste yükleniyor…',
+      'playlist.count': '{n} video',
+      'playlist.search': 'Videolarda ara',
+      'playlist.all': 'Tümünü seç',
+      'playlist.clear': 'Temizle',
+      'playlist.queue': 'Seçilenleri kuyruğa ekle ({n})',
+      'playlist.progress': 'Ekleniyor · {n}/{total}',
+      'playlist.empty': 'İndirilebilir video bulunamadı.',
+      'playlist.none': 'Eşleşen video yok.',
+      'playlist.error': 'Liste yüklenemedi. {err}',
+      'playlist.partial': '{n} video eklenemedi. Tekrar denemek için seçili kaldı. {err}',
+      'playlist.best': 'En iyi',
+      'playlist.mp3': 'Yalnızca ses (MP3)',
+      'tracks.title': 'Altyazı ve ses dili',
+      'tracks.subs': 'Altyazılar',
+      'tracks.embed': 'Altyazıları göm',
+      'tracks.audio': 'Ses dili',
+      'tracks.auto': 'Otomatik',
+      'tracks.original': 'Orijinal',
+      'palette.batch': 'Toplu indirme',
+      'palette.clear': 'Tamamlananları temizle',
+      'palette.scheduler': 'Zamanlayıcıyı aç',
+    'analytics.title': 'İndirme İstatistikleri',
+    'analytics.total': 'Toplam İndirilen',
+    'analytics.completed': 'Tamamlanan Dosyalar',
+    'analytics.peak': 'En Yüksek Hız',
+    'analytics.week': 'Son 7 gün',
+    'analytics.categories': 'Kategoriye göre veri kullanımı',
+    'analytics.loading': 'İstatistikler yükleniyor…',
+    'analytics.error': 'İstatistikler yüklenemedi.',
+    'analytics.files': 'Dosya sayısı: {count}',
+      'palette.settings': 'Ayarları aç',
+      'palette.enable': 'Pano izlemeyi aç',
+      'palette.disable': 'Pano izlemeyi kapat',
+      'palette.lang': 'Dili değiştir · EN',
+      'palette.filter': 'Kategori · {name}',
+      'clip.dismiss': 'Yoksay',
+      'clip.storage': 'Pano tercihi kaydedilemedi.',
+      'bw.title': 'Bant genişliği zamanlayıcısı',
+      'bw.start': 'Başlangıç saati (0–23)',
+      'bw.end': 'Bitiş saati (0–23)',
+      'bw.inside': 'Aralık içi hız sınırı (KB/s)',
+      'bw.outside': 'Aralık dışı hız sınırı (KB/s)',
+      'bw.help': '0 KB/s sınırı kaldırır. Saatler yereldir. Aralık gece yarısını aşabilir.',
+      'post.title': 'Kuyruk tamamlandığında',
+      'post.none': 'İşlem yapma',
+      'post.notify': 'Bildirim göster',
+      'post.sleep': 'Uyku moduna geç',
+      'post.shutdown': 'Bilgisayarı kapat',
+      'post.finished': 'İndirme kuyruğu tamamlandı.',
+      'post.sleepAlert': 'Bilgisayar {n} sn içinde uyku moduna geçecek.',
+      'post.shutdownAlert': 'Bilgisayar {n} sn içinde kapanacak.',
+      'post.failed': 'İptal edilemedi. Tekrar dene.',
+      'ob.demo': 'Demo / Simülasyon',
+      'ob.real': 'Gerçek hız ağınıza ve sunucu kapasitesine bağlıdır.',
       'clip.probe': 'Analiz Et',
       'clip.download': 'İndir',
       'clip.sectionTitle': 'Kesit İndirme & SponsorBlock',
@@ -136,6 +206,7 @@
       'table.eta': 'Kalan Süre',
       'table.category': 'Kategori',
       'table.actions': 'İşlemler',
+      'table.sortHint': 'Sıralamak için tıkla',
       'table.itemsCount': '{count} öğe',
       'table.streamsCount': '{count} akış',
       'table.untitled': 'Adsız İndirme',
@@ -295,6 +366,10 @@
       'grabber.needSelect': 'En az bir bağlantı seçin',
       'settings.title': 'Ayarlar & Eklenti Kurulumu',
       'settings.tabGeneral': 'Genel & Motor',
+      'settings.tabAutomation': 'Zamanlayıcı & Otomasyon',
+      'settings.groupApp': 'UYGULAMA',
+      'settings.groupNetwork': 'AĞ & DOSYALAR',
+      'settings.groupIntegrations': 'ENTEGRASYON',
       'settings.tabNetwork': 'Ağ & Proxy',
       'settings.tabCategories': 'Kategoriler & Uzantılar',
       'settings.tabExtensions': 'Tarayıcı Eklentisi',
@@ -307,6 +382,21 @@
       'settings.defaultConnLabel': 'Varsayılan Paralel Bağlantı',
       'settings.maxConcurrentLabel': 'Aynı Anda Aktif İndirme',
       'settings.speedLimitLabel': 'Küresel Hız Limiti (KB/s, 0 = Limitsiz)',
+      'domain.title': 'Siteye Özel Kurallar (Alan Adına Göre)',
+      'domain.host': 'Alan adı',
+      'domain.example': '*.example.com',
+      'domain.connections': 'Maks. bağlantı',
+      'domain.speed': 'Hız sınırı (KB/s)',
+      'domain.add': 'Ekle',
+      'domain.help': '0 = Siteye özel hız sınırı yok. Genel ve zamanlanmış sınırlar geçerlidir.',
+      'domain.toggle': '{host} kuralını etkinleştir',
+      'domain.delete': 'Sil',
+      'domain.count': '{n} bağlantı',
+      'domain.rate': '{n} KB/s',
+      'domain.unlimited': 'Limitsiz',
+      'domain.full': 'En fazla 100 kural ekleyebilirsin.',
+      'domain.invalid': 'Geçerli bir alan adı, 1-16 bağlantı ve 0-8796093022207 KB/s hız gir.',
+      'domain.duplicate': 'Mevcut alan adı kuralı güncellendi.',
       'settings.language': 'Arayüz Dili',
       'settings.proxy': 'Proxy Adresi (HTTP / SOCKS5)',
       'settings.connectTimeoutLabel': 'Bağlantı Zaman Aşımı (sn)',
@@ -399,6 +489,12 @@
       'settings.ffmpegTitle': 'FFmpeg Medya Birleştirici',
       'settings.checking': 'Kontrol ediliyor...',
       'settings.updateYtdlpBtn': 'yt-dlp Güncelle / Kur',
+      'settings.checkYtdlp': 'yt-dlp Güncellemesini Denetle',
+      'settings.ytdlpCurrent': 'Güncel (v{current})',
+      'settings.ytdlpAvailable': 'Güncelleme var: v{current} -> v{latest}',
+      'settings.ytdlpRelease': 'GitHub’da sürümü gör',
+      'settings.ytdlpUnknown': 'Kurulu yt-dlp sürümü okunamadı.',
+      'settings.ytdlpCheckFailed': 'Güncelleme denetlenemedi. Tekrar deneyin.',
       'settings.updatingYtdlp': 'Güncelleniyor...',
       'settings.ytdlpInstalled': 'Kurulu - Sürüm: {ver} ({path})',
       'settings.ytdlpMissing': 'Henüz kurulmadı. Aşağıdaki butona basarak otomatik indirebilirsiniz.',
@@ -558,6 +654,13 @@
       'topbar.addUrlTitle': 'Add New File or Video URL (Ctrl+N)',
       'topbar.batch': 'Batch',
       'topbar.batchTitle': 'Batch Download via URL List or Pattern (Ctrl+B)',
+      'list.drop': 'Drop URL or .txt link list',
+      'list.export': 'Export List (JSON)',
+      'list.import': 'Import URLs (JSON/TXT)',
+      'list.privacy': 'Export removes URL parameters. Some links may need to be refreshed.',
+      'list.empty': 'No valid HTTP or HTTPS links found.',
+      'list.error': 'Could not read the list. Check the file format.',
+      'list.skipped': 'Skipped {count} invalid or sensitive links during export.',
       'topbar.resumeAll': 'Resume All',
       'topbar.resumeAllTitle': 'Start All Paused & Queued Downloads',
       'topbar.pauseAll': 'Pause All',
@@ -626,7 +729,70 @@
       'bulk.resume': 'Resume',
       'bulk.pause': 'Pause',
       'bulk.delete': 'Delete',
-      'clip.detected': 'Clipboard link detected:',
+      'clip.detected': 'Clipboard link detected',
+      'palette.title': 'Command palette',
+      'palette.search': 'Search commands or categories…',
+      'palette.empty': 'No matching commands',
+      'palette.add': 'Add URL or video',
+      'playlist.load': 'Load Playlist',
+      'playlist.title': 'Playlist Picker',
+      'playlist.url': 'Playlist URL',
+      'playlist.fetch': 'Load',
+      'playlist.loading': 'Loading playlist…',
+      'playlist.count': 'Videos ({n})',
+      'playlist.search': 'Search videos',
+      'playlist.all': 'Select all',
+      'playlist.clear': 'Clear',
+      'playlist.queue': 'Queue selected ({n})',
+      'playlist.progress': 'Queuing · {n}/{total}',
+      'playlist.empty': 'No downloadable videos found.',
+      'playlist.none': 'No matching videos.',
+      'playlist.error': 'Could not load playlist. {err}',
+      'playlist.partial': 'Failed to queue {n} videos. They remain selected for retry. {err}',
+      'playlist.best': 'Best',
+      'playlist.mp3': 'Audio only (MP3)',
+      'tracks.title': 'Subtitles and audio',
+      'tracks.subs': 'Subtitles',
+      'tracks.embed': 'Embed subtitles',
+      'tracks.audio': 'Audio language',
+      'tracks.auto': 'Automatic',
+      'tracks.original': 'Original',
+      'palette.batch': 'Batch download',
+      'palette.clear': 'Clear completed',
+      'palette.scheduler': 'Open scheduler',
+    'analytics.title': 'Download Statistics',
+    'analytics.total': 'Total Downloaded',
+    'analytics.completed': 'Completed Files',
+    'analytics.peak': 'Peak Speed',
+    'analytics.week': 'Last 7 days',
+    'analytics.categories': 'Traffic by category',
+    'analytics.loading': 'Loading statistics…',
+    'analytics.error': 'Could not load statistics.',
+    'analytics.files': 'Files: {count}',
+      'palette.settings': 'Open settings',
+      'palette.enable': 'Enable clipboard monitor',
+      'palette.disable': 'Disable clipboard monitor',
+      'palette.lang': 'Switch language · TR',
+      'palette.filter': 'Filter by category · {name}',
+      'clip.dismiss': 'Dismiss',
+      'clip.storage': 'Could not save the clipboard preference.',
+      'bw.title': 'Bandwidth scheduler',
+      'bw.start': 'Start hour (0–23)',
+      'bw.end': 'End hour (0–23)',
+      'bw.inside': 'Inside speed limit (KB/s)',
+      'bw.outside': 'Outside speed limit (KB/s)',
+      'bw.help': 'Use 0 KB/s for unlimited speed. Times are local and can cross midnight.',
+      'post.title': 'When the queue finishes',
+      'post.none': 'Do nothing',
+      'post.notify': 'Notify me',
+      'post.sleep': 'Sleep',
+      'post.shutdown': 'Shut down',
+      'post.finished': 'Download queue finished.',
+      'post.sleepAlert': 'Computer will sleep in {n} s.',
+      'post.shutdownAlert': 'Computer will shut down in {n} s.',
+      'post.failed': 'Cancellation failed. Try again.',
+      'ob.demo': 'Demo / Simulation',
+      'ob.real': 'Actual speed depends on your network and server capacity.',
       'clip.probe': 'Probe',
       'clip.download': 'Download',
       'clip.sectionTitle': 'Clip Range & SponsorBlock',
@@ -645,6 +811,7 @@
       'table.eta': 'ETA',
       'table.category': 'Category',
       'table.actions': 'Actions',
+      'table.sortHint': 'Click to sort',
       'table.itemsCount': '{count} items',
       'table.streamsCount': '{count} streams',
       'table.untitled': 'Untitled Download',
@@ -804,6 +971,10 @@
       'grabber.needSelect': 'Select at least one link',
       'settings.title': 'Settings & Extension Setup',
       'settings.tabGeneral': 'General & Engine',
+      'settings.tabAutomation': 'Scheduler & Automation',
+      'settings.groupApp': 'APPLICATION',
+      'settings.groupNetwork': 'NETWORK & FILES',
+      'settings.groupIntegrations': 'INTEGRATIONS',
       'settings.tabNetwork': 'Network & Proxy',
       'settings.tabCategories': 'Categories & File Types',
       'settings.tabExtensions': 'Browser Extension',
@@ -816,6 +987,21 @@
       'settings.defaultConnLabel': 'Default Parallel Connections',
       'settings.maxConcurrentLabel': 'Max Concurrent Downloads',
       'settings.speedLimitLabel': 'Global Speed Limit (KB/s, 0 = Unlimited)',
+      'domain.title': 'Site-Specific Rules (Per-Domain)',
+      'domain.host': 'Host',
+      'domain.example': '*.example.com',
+      'domain.connections': 'Max connections',
+      'domain.speed': 'Speed limit (KB/s)',
+      'domain.add': 'Add',
+      'domain.help': '0 = No site speed limit. Global and scheduled limits still apply.',
+      'domain.toggle': 'Enable rule for {host}',
+      'domain.delete': 'Delete',
+      'domain.count': 'Max {n}',
+      'domain.rate': '{n} KB/s',
+      'domain.unlimited': 'Unlimited',
+      'domain.full': 'You can add up to 100 rules.',
+      'domain.invalid': 'Enter a valid host, 1-16 connections and a speed of 0-8796093022207 KB/s.',
+      'domain.duplicate': 'Existing domain rule updated.',
       'settings.language': 'Interface Language',
       'settings.proxy': 'Proxy URL (HTTP / SOCKS5)',
       'settings.connectTimeoutLabel': 'Connect Timeout (s)',
@@ -908,6 +1094,12 @@
       'settings.ffmpegTitle': 'FFmpeg Media Muxer',
       'settings.checking': 'Checking...',
       'settings.updateYtdlpBtn': 'Update / Install yt-dlp',
+      'settings.checkYtdlp': 'Check for yt-dlp Update',
+      'settings.ytdlpCurrent': 'Up to date (v{current})',
+      'settings.ytdlpAvailable': 'Update available: v{current} -> v{latest}',
+      'settings.ytdlpRelease': 'View release on GitHub',
+      'settings.ytdlpUnknown': 'Could not read the installed yt-dlp version.',
+      'settings.ytdlpCheckFailed': 'Could not check for updates. Try again.',
       'settings.updatingYtdlp': 'Updating...',
       'settings.ytdlpInstalled': 'Installed - Version: {ver} ({path})',
       'settings.ytdlpMissing': 'Not installed yet. Click below to download automatically.',
@@ -1129,7 +1321,7 @@
       collisionPolicy: 'rename',
       language: 'tr',
       proxyUrl: '',
-      clipboardMonitor: true,
+      clipboardMonitor: false,
       autoExtractArchives: false,
       soundOnComplete: true,
       desktopNotify: true,
@@ -1141,9 +1333,12 @@
       ffmpegAvailable: false,
       engines: {}
     },
+    ytdlpCheck: null,
     filterType: 'status',
     filterValue: 'all',
     searchQuery: '',
+    sortKey: null,
+    sortDir: null,
     selectedIds: new Set(),
     activeDrawerId: null,
     contextMenuId: null,
@@ -1155,7 +1350,7 @@
     batchRequestId: '',
     grabbedLinks: [],
     grabberSelectedUrls: new Set(),
-    lastPromptedClipboardUrl: '',
+    clipboardMonitorEnabled: readClipboardPreference(),
     pendingClipboardUrl: '',
     activeShareId: null,
     shareTimer: null,
@@ -1179,9 +1374,23 @@
     return str;
   }
 
+  function renderYtdlpCheck() {
+    const status = $('#ytdlp-update-status');
+    const result = state.ytdlpCheck;
+    status.textContent = result ? t(result.key, result) : '';
+    if (!result?.latest) return;
+    const link = document.createElement('a');
+    link.href = 'https://github.com/yt-dlp/yt-dlp/releases/tag/' + encodeURIComponent(result.latest);
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = t('settings.ytdlpRelease');
+    status.append(' ', link);
+  }
+
   function applyLanguage(lang, rerender = true) {
     const next = lang === 'en' ? 'en' : 'tr';
     state.lang = next;
+    renderYtdlpCheck();
     document.documentElement.lang = next;
     try { localStorage.setItem('siphra_lang', next); } catch {}
 
@@ -1219,6 +1428,7 @@
     setServerStatus(state.health.online);
     renderExtensionStatusUI();
     updateSchedulerStatusBadge();
+    if (pendingAction) renderPostAction();
     $$('[data-ob-lang]').forEach((b) => b.classList.toggle('active', b.dataset.obLang === next));
     $('#ob-lang-segmented')?.classList.toggle('is-en', next === 'en');
     if (rerender) renderAll();
@@ -1553,12 +1763,14 @@
     if (refreshAllInFlight) return refreshAllInFlight;
     refreshAllInFlight = (async () => {
       try {
+        const actionRevision = postActionRevision;
         const [dlRes, statusRes, sniffRes, pairRes] = await Promise.all([
           apiFetch('/api/downloads'),
           apiFetch('/api/status').catch(() => apiFetch('/api/health').catch(() => null)),
           apiFetch('/api/ext/sniffed').catch(() => null),
           fetchPairedClientsRaw().catch(() => null)
         ]);
+        if (actionRevision === postActionRevision) restorePostAction(dlRes);
         if (Array.isArray(dlRes.downloads)) {
           const pendingOptimistic = state.downloads.filter((d) => {
             if (!d._optimistic) return false;
@@ -1851,6 +2063,29 @@
     }
   }
 
+  function recordSpeed(id, speed) {
+    const ring = state.speedHistory.get(id) || { values: [], next: 0 };
+    const bps = Number(speed);
+    ring.values[ring.next] = Number.isFinite(bps) && bps > 0 ? bps : 0;
+    ring.next = (ring.next + 1) % 30;
+    state.speedHistory.set(id, ring);
+  }
+
+  function speedSamples(id) {
+    const ring = state.speedHistory.get(id);
+    if (!ring) return [];
+    const { values, next } = ring;
+    return next === values.length || !next ? values : values.slice(next).concat(values.slice(0, next));
+  }
+
+  function pruneSpeedHistory() {
+    if (!state.speedHistory.size) return;
+    const ids = new Set(state.downloads.map(task => task.id));
+    for (const id of state.speedHistory.keys()) {
+      if (!ids.has(id)) state.speedHistory.delete(id);
+    }
+  }
+
   function upsertDownload(task) {
     if (!task || !task.id) return;
     if (!state.downloads.length) {
@@ -1883,10 +2118,7 @@
       }
     }
     if (isActiveStatus(task.status)) {
-      const hist = state.speedHistory.get(task.id) || [];
-      hist.push(Number(task.speedBps || 0));
-      if (hist.length > 60) hist.shift();
-      state.speedHistory.set(task.id, hist);
+      recordSpeed(task.id, task.speedBps);
     }
   }
 
@@ -1924,7 +2156,15 @@
     const { event, data } = payload;
 
     switch (event) {
+      case 'queue_finished':
+      case 'queue:finished':
+        showPostAction(data || payload, payload.timestamp);
+        break;
+      case 'post_action_canceled':
+        if (!data?.token || data.token === pendingAction?.token) clearPostAction();
+        break;
       case 'init':
+        restorePostAction(data);
         if (Array.isArray(data?.downloads)) {
           const pendingOptimistic = state.downloads.filter((d) => {
             if (!d._optimistic) return false;
@@ -2160,8 +2400,124 @@
     return 1;
   }
 
+  const SORT_COLUMN_TYPES = {
+    filename: 'text',
+    category: 'text',
+    size: 'numeric',
+    progress: 'numeric',
+    speed: 'numeric',
+    eta: 'numeric'
+  };
+
+  function getDownloadCreatedTs(d) {
+    const raw = d?.createdAt ?? d?.addedAt;
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    if (typeof raw === 'string' && raw) {
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return 0;
+  }
+
+  function compareDefaultNewestFirst(a, b, indexMap) {
+    const tsDiff = getDownloadCreatedTs(b) - getDownloadCreatedTs(a);
+    if (tsDiff !== 0) return tsDiff;
+    const hasOrderA = typeof a.queueOrder === 'number' && Number.isFinite(a.queueOrder);
+    const hasOrderB = typeof b.queueOrder === 'number' && Number.isFinite(b.queueOrder);
+    if (hasOrderA && hasOrderB && a.queueOrder !== b.queueOrder) {
+      return b.queueOrder - a.queueOrder;
+    }
+    if (indexMap) {
+      return (indexMap.get(b.id) ?? 0) - (indexMap.get(a.id) ?? 0);
+    }
+    return 0;
+  }
+
+  function getProgressStatusRank(status) {
+    if (status === 'downloading' || status === 'muxing' || status === 'probing') return 5;
+    if (status === 'queued') return 4;
+    if (status === 'paused') return 3;
+    if (status === 'completed') return 2;
+    return 1;
+  }
+
+  function getSortMetricValue(d, key) {
+    if (key === 'filename') {
+      const name = String(d.filename || d.mediaInfo?.title || '').trim();
+      return name || null;
+    }
+    if (key === 'category') {
+      const cat = String(getCategoryMeta(d.category || d.categoryId).label || d.category || '').trim();
+      return cat || null;
+    }
+    if (key === 'size') {
+      const total = Number(d.totalBytes || 0);
+      if (Number.isFinite(total) && total > 0) return total;
+      const dl = Number(d.downloadedBytes || 0);
+      if (Number.isFinite(dl) && dl > 0) return dl;
+      return null;
+    }
+    if (key === 'progress') {
+      if (d.status === 'completed') return 100;
+      const pct = Number(d.progress);
+      return Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : null;
+    }
+    if (key === 'speed') {
+      if (!isActiveStatus(d.status)) return null;
+      const bps = Number(d.speedBps);
+      return Number.isFinite(bps) && bps >= 0 ? bps : 0;
+    }
+    if (key === 'eta') {
+      if (!isActiveStatus(d.status)) return null;
+      const eta = Number(d.etaSeconds);
+      return Number.isFinite(eta) && eta >= 0 ? eta : null;
+    }
+    return null;
+  }
+
+  function toggleColumnSort(key) {
+    const colType = SORT_COLUMN_TYPES[key];
+    if (!colType) return;
+    const firstDir = colType === 'text' ? 'asc' : 'desc';
+    const secondDir = colType === 'text' ? 'desc' : 'asc';
+    if (state.sortKey !== key) {
+      state.sortKey = key;
+      state.sortDir = firstDir;
+    } else if (state.sortDir === firstDir) {
+      state.sortDir = secondDir;
+    } else {
+      state.sortKey = null;
+      state.sortDir = null;
+    }
+    syncSortHeaderIndicators();
+    renderDownloadTable();
+  }
+
+  function syncSortHeaderIndicators() {
+    for (const th of $$('th[data-sort-key]')) {
+      const key = th.dataset.sortKey;
+      const active = Boolean(state.sortKey && state.sortKey === key && (state.sortDir === 'asc' || state.sortDir === 'desc'));
+      th.classList.toggle('is-sorted-asc', active && state.sortDir === 'asc');
+      th.classList.toggle('is-sorted-desc', active && state.sortDir === 'desc');
+      th.setAttribute('aria-sort', active ? (state.sortDir === 'asc' ? 'ascending' : 'descending') : 'none');
+      const ind = th.querySelector?.('.sort-indicator');
+      if (ind) {
+        ind.textContent = active ? (state.sortDir === 'asc' ? '\u25B2' : '\u25BC') : '';
+      }
+    }
+  }
+
   function getFilteredDownloads() {
     const q = state.searchQuery.trim().toLowerCase();
+    const indexMap = new Map();
+    for (let i = 0; i < state.downloads.length; i++) {
+      indexMap.set(state.downloads[i].id, i);
+    }
+    const locale = state.lang === 'tr' ? 'tr' : 'en';
+    const sortKey = state.sortKey;
+    const sortDir = state.sortDir;
+    const colType = sortKey ? SORT_COLUMN_TYPES[sortKey] : null;
+
     return state.downloads
       .filter((d) => {
         if (state.filterType === 'status') {
@@ -2181,14 +2537,27 @@
         return true;
       })
       .sort((a, b) => {
-        const pr = priorityRank(a) - priorityRank(b);
-        if (pr !== 0) return pr;
-        const hasOrderA = typeof a.queueOrder === 'number' && Number.isFinite(a.queueOrder);
-        const hasOrderB = typeof b.queueOrder === 'number' && Number.isFinite(b.queueOrder);
-        if (hasOrderA && hasOrderB && a.queueOrder !== b.queueOrder) {
-          return a.queueOrder - b.queueOrder;
+        if (colType && (sortDir === 'asc' || sortDir === 'desc')) {
+          const va = getSortMetricValue(a, sortKey);
+          const vb = getSortMetricValue(b, sortKey);
+          const aMissing = va === null || va === undefined;
+          const bMissing = vb === null || vb === undefined;
+          if (aMissing && bMissing) return compareDefaultNewestFirst(a, b, indexMap);
+          if (aMissing) return 1;
+          if (bMissing) return -1;
+
+          let cmp = 0;
+          if (colType === 'text') {
+            cmp = String(va).localeCompare(String(vb), locale, { numeric: true, sensitivity: 'base' });
+          } else {
+            cmp = Number(va) - Number(vb);
+            if (cmp === 0 && sortKey === 'progress') {
+              cmp = getProgressStatusRank(a.status) - getProgressStatusRank(b.status);
+            }
+          }
+          if (cmp !== 0) return sortDir === 'asc' ? cmp : -cmp;
         }
-        return (b.createdAt || 0) - (a.createdAt || 0);
+        return compareDefaultNewestFirst(a, b, indexMap);
       });
   }
 
@@ -2210,6 +2579,7 @@
   }
 
   function renderAll() {
+    pruneSpeedHistory();
     renderSidebarCounts();
     renderGlobalSpeedometer();
     syncSpeedLimiterSelect();
@@ -2427,7 +2797,7 @@
   }
 
   function buildRowSparklineSvg(taskId, currentBps) {
-    const raw = state.speedHistory.get(taskId) || [];
+    const raw = speedSamples(taskId);
     const samples = raw.length >= 2 ? raw.slice(-16) : [0, Number(currentBps || 0)];
     const peak = Math.max(...samples, 1024);
     const w = 44;
@@ -2705,27 +3075,25 @@
   }
 
   function renderSparkline(taskId) {
-    const hist = state.speedHistory.get(taskId) || [];
+    const hist = speedSamples(taskId);
     const lineEl = $('#spark-line');
     const areaEl = $('#spark-area');
     const peakEl = $('#drawer-peak-speed');
 
-    if (hist.length < 2) {
+    const peak = Math.max(0, ...hist);
+    peakEl.textContent = t('drawer.peak', { speed: peak ? formatSpeed(peak) : '0 B/s' });
+    if (hist.length < 2 || !peak) {
       lineEl.setAttribute('d', 'M0,42 L320,42');
       areaEl.setAttribute('d', '');
-      peakEl.textContent = t('drawer.peak', { speed: hist.length ? formatSpeed(hist[0]) : '0 B/s' });
       return;
     }
-
-    const peak = Math.max(...hist, 1024);
-    peakEl.textContent = t('drawer.peak', { speed: formatSpeed(peak) });
 
     const w = 320;
     const h = 42;
     const stepX = w / (hist.length - 1);
     const pts = hist.map((val, i) => [
       (i * stepX).toFixed(1),
-      (h - Math.max(2, (val / peak) * (h - 5))).toFixed(1)
+      (h - (val / peak) * (h - 5)).toFixed(1)
     ]);
 
     const linePath = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
@@ -3315,6 +3683,7 @@
       $$('.modal-backdrop:not(.hidden)').forEach((m) => {
         if (m.id !== id && m.id !== 'modal-auth') {
           if (m.id === 'modal-share') clearShareTimer();
+          if (m.id === 'modal-playlist') playlistProbe?.abort();
           m.classList.add('hidden');
         }
       });
@@ -3323,7 +3692,76 @@
   }
 
   function closeModal(id) {
+    if (id === 'modal-playlist') playlistProbe?.abort();
     $(`#${id}`)?.classList.add('hidden');
+  }
+
+  function renderTraffic(days) {
+    const dates = new Intl.DateTimeFormat(state.lang, { day: 'numeric', month: 'short' });
+    const max = Math.max(1, ...days.map(day => day.bytes));
+    const bars = days.map(({ date, bytes, count }, index) => {
+      const x = 42 + index * 84;
+      const height = bytes ? Math.max(3, bytes / max * 90) : 0;
+      const label = dates.format(new Date(date + 'T12:00:00'));
+      const value = formatBytes(bytes);
+      const tip = escapeHtml(`${label} · ${value} · ${t('analytics.files', { count })}`);
+      return `<g tabindex="0" role="img" aria-label="${tip}">
+        <title>${tip}</title>
+        <rect x="${x - 40}" width="80" height="144" fill="transparent"/>
+        <rect x="${x - 17}" y="${116 - height}" width="34" height="${height}" rx="4" fill="url(#traffic-fill)"/>
+        <text x="${x}" y="${107 - height}">${value}</text>
+        <text x="${x}" y="136" fill="var(--text-muted)">${label}</text>
+      </g>`;
+    }).join('');
+    return `<svg class="analytics-chart" viewBox="0 0 588 144" text-anchor="middle" fill="currentColor">
+      <defs><linearGradient id="traffic-fill" x2="0" y2="1">
+        <stop stop-color="var(--accent-primary)"/>
+        <stop offset="1" stop-color="var(--accent-secondary)" stop-opacity=".45"/>
+      </linearGradient></defs>
+      <path d="M0 26H588M0 71H588M0 116H588" stroke="var(--border-subtle)" stroke-dasharray="3 4"/>
+      ${bars}</svg>`;
+  }
+
+  async function openAnalytics() {
+    const content = $('#analytics-content');
+    content.textContent = t('analytics.loading');
+    openModal('modal-analytics');
+    $('#modal-analytics .modal-close').focus();
+    try {
+      const data = await apiFetch('/api/stats/analytics');
+      const { totalBytesDownloaded, totalCompletedCount, peakSpeedBps, last7Days, byCategory } = data;
+      const metrics = [
+        ['analytics.total', formatBytes(totalBytesDownloaded)],
+        ['analytics.completed', totalCompletedCount.toLocaleString(state.lang)],
+        ['analytics.peak', formatSpeed(peakSpeedBps)]
+      ];
+      const totals = new Map(CATEGORIES.map(c => [c.folder, { bytes: 0, count: 0 }]));
+      for (const item of byCategory) {
+        const row = totals.get(getCategoryMeta(item.category).folder);
+        row.bytes += item.bytes;
+        row.count += item.count;
+      }
+      const rows = CATEGORIES.map(({ folder, color }) => {
+        const { bytes, count } = totals.get(folder);
+        const share = 100 * bytes / (totalBytesDownloaded || 1);
+        return `<div class="analytics-row" title="${escapeHtml(t('analytics.files', { count }))}">
+          <span>${t('cat.' + folder)}</span>
+          <div><i style="width:${share}%;background:${color}"></i></div>
+          <span>${formatBytes(bytes)}</span>
+        </div>`;
+      });
+      const week = last7Days.reduce((sum, day) => sum + day.bytes, 0);
+      content.innerHTML = `
+        <div class="analytics-metrics">${metrics.map(([key, value]) =>
+          `<div>${t(key)}<strong>${value}</strong></div>`).join('')}</div>
+        <section>
+          <h3>${t('analytics.week')}<span>${formatBytes(week)}</span></h3>
+          ${renderTraffic(last7Days)}
+        </section>
+        <section><h3>${t('analytics.categories')}</h3>${rows.join('')}</section>`;
+    } catch {
+      content.textContent = t('analytics.error');
+    }
   }
 
   async function openExtStatusModal() {
@@ -3401,6 +3839,11 @@
     $('#add-sponsor-badge').classList.add('hidden');
     $('#add-clip-start').value = '';
     $('#add-clip-end').value = '';
+    $('#add-tracks').open = false;
+    $('#add-sub-tr').checked = $('#add-sub-en').checked = false;
+    $('#add-embed-subs').checked = false;
+    $('#add-embed-subs').disabled = true;
+    $('#add-audio-lang').value = '';
     $('#add-sponsorblock').checked = Boolean(state.settings.defaultSponsorBlock);
     $('#add-file-info').classList.add('hidden');
     $('#probe-status-bar').classList.add('hidden');
@@ -3438,7 +3881,7 @@
 
     if (initialUrl && autoProbe) {
       probeUrlInModal({ silent: true, speculative: true });
-    } else if (!initialUrl && navigator.clipboard && navigator.clipboard.readText) {
+    } else if (!initialUrl && state.clipboardMonitorEnabled && navigator.clipboard?.readText) {
       const openSeq = activeProbeSeq;
       Promise.race([
         navigator.clipboard.readText(),
@@ -3448,6 +3891,7 @@
           const trimmed = String(clip || '').trim();
           const urlInput = $('#add-url-input');
           if (
+            !state.clipboardMonitorEnabled ||
             openSeq !== activeProbeSeq ||
             addModalUserTyped ||
             $('#modal-add').classList.contains('hidden') ||
@@ -3679,6 +4123,7 @@
 
     upsertDownload(optimisticTask);
     state.activeDrawerId = tempId;
+    if (state.pendingClipboardUrl === payload.url) hideClipboard();
     renderAll();
     showToast(starting ? t('toast.started') : t('toast.queued'), 'success');
 
@@ -3688,6 +4133,7 @@
     })
       .then((res) => {
         if (res && res.download) {
+          handledLinks.add(reqPayload.url);
           reconcileOptimisticDownload(tempId, res.download);
           renderAll();
         }
@@ -3756,6 +4202,13 @@
       }
       if (startSec !== null) payload.clipStart = startSec;
       if (endSec !== null) payload.clipEnd = endSec;
+      const subtitleLangs = selectedSubtitles();
+      if (subtitleLangs.length) {
+        payload.subtitleLangs = subtitleLangs;
+        payload.embedSubtitles = $('#add-embed-subs').checked;
+      }
+      const audioLang = $('#add-audio-lang').value;
+      if (audioLang) payload.audioLang = audioLang;
       if ($('#add-sponsorblock').checked) payload.sponsorBlock = true;
     }
 
@@ -3772,6 +4225,189 @@
       filename: state.probeResult?.filename || state.probeResult?.suggestedFilename || state.probeResult?.title,
       totalBytes: totalBytesEst
     });
+  }
+
+  function selectedSubtitles() {
+    return [$('#add-sub-tr'), $('#add-sub-en')].filter(input => input.checked).map(input => input.value);
+  }
+
+  let playlistProbe = null;
+  let playlistBusy = false;
+  let failedPlaylistUrl = null;
+
+  function resetPlaylist() {
+    playlistProbe?.abort();
+    playlistProbe = null;
+    $('#playlist-fetch').disabled = false;
+    $('#playlist-status').textContent = '';
+    $('#playlist-results').classList.add('hidden');
+    $('#playlist-items').hidden = false;
+    $('#playlist-items').replaceChildren();
+    $('#playlist-search').value = '';
+  }
+
+  function openPlaylist(url = '') {
+    openModal('modal-playlist');
+    if (playlistBusy) return;
+    if (failedPlaylistUrl && (!url || url === failedPlaylistUrl)) {
+      $('#playlist-url').value = failedPlaylistUrl;
+      $('#playlist-queue').focus();
+      return;
+    }
+    if (!failedPlaylistUrl) resetPlaylist();
+    $('#playlist-url').value = url;
+    $('#playlist-url').focus();
+    if (url) probePlaylist();
+  }
+
+  function updatePlaylistSelection() {
+    const n = $$('#playlist-items input:checked').length;
+    $('#playlist-queue').textContent = t('playlist.queue', { n });
+    $('#playlist-queue').disabled = !n;
+  }
+
+  function filterPlaylist() {
+    const query = $('#playlist-search').value.trim().toLocaleLowerCase(state.lang);
+    let matches = 0;
+    for (const row of $$('#playlist-items label')) {
+      row.hidden = !row.textContent.toLocaleLowerCase(state.lang).includes(query);
+      if (!row.hidden) matches++;
+    }
+    $('#playlist-items').hidden = !matches;
+    $('#playlist-status').textContent = matches ? '' : t('playlist.none');
+  }
+
+  async function probePlaylist() {
+    const url = $('#playlist-url').value.trim();
+    const status = $('#playlist-status');
+    if (!isValidHttpUrlStrict(url)) {
+      status.textContent = t('toast.invalidUrl');
+      return;
+    }
+    failedPlaylistUrl = null;
+    resetPlaylist();
+    const controller = new AbortController();
+    playlistProbe = controller;
+    $('#playlist-fetch').disabled = true;
+    status.textContent = t('playlist.loading');
+    try {
+      const data = await apiFetch('/api/media/playlist/probe', {
+        method: 'POST', body: JSON.stringify({ url }), signal: controller.signal
+      });
+      if (controller.signal.aborted) return;
+      const playlist = data.playlist || data;
+      const items = playlist.entries || playlist.items || [];
+      const seen = new Set();
+      const rows = document.createDocumentFragment();
+      for (const item of items) {
+        const link = item?.webpage_url || item?.url;
+        if (!isValidHttpUrlStrict(link) || seen.has(link)) continue;
+        seen.add(link);
+        const row = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = true;
+        input.value = link;
+        const title = document.createElement('span');
+        title.textContent = item.title || link;
+        const badge = document.createElement('span');
+        badge.className = 'meta-badge tabular';
+        const duration = Number(item.duration ?? item.durationSeconds);
+        badge.textContent = duration > 0 ? formatDuration(duration) : '--:--';
+        row.append(input, title, badge);
+        rows.append(row);
+      }
+      if (!seen.size) {
+        status.textContent = t('playlist.empty');
+        return;
+      }
+      status.textContent = '';
+      $('#playlist-name').textContent = playlist.title || extractHost(url);
+      $('#playlist-count').textContent = t('playlist.count', { n: seen.size });
+      $('#playlist-items').replaceChildren(rows);
+      $('#playlist-results').classList.remove('hidden');
+      updatePlaylistSelection();
+      $('#playlist-search').focus();
+    } catch (err) {
+      if (!controller.signal.aborted) status.textContent = t('playlist.error', { err: err.message });
+    } finally {
+      if (playlistProbe === controller) {
+        playlistProbe = null;
+        $('#playlist-fetch').disabled = false;
+      }
+    }
+  }
+
+  async function queuePlaylist() {
+    const selected = $$('#playlist-items input:checked');
+    if (playlistBusy || !selected.length) return;
+    playlistBusy = true;
+    const sourceUrl = failedPlaylistUrl || $('#playlist-url').value.trim();
+    const quality = $('#playlist-quality').value;
+    const button = $('#playlist-queue');
+    const controls = $$('#modal-playlist input, #modal-playlist select, #modal-playlist .modal-body button');
+    controls.forEach(el => { el.disabled = true; });
+    let failed = 0;
+    let error = '';
+    try {
+      // The batch fast path skips media options. Keep quality on each request.
+      for (const [index, input] of selected.entries()) {
+        button.textContent = t('playlist.progress', { n: index + 1, total: selected.length });
+        try {
+          const res = await apiFetch('/api/downloads', {
+            method: 'POST',
+            body: JSON.stringify({
+              url: input.value, title: input.nextElementSibling.textContent, isMedia: true,
+              quality, audioOnly: quality === 'audio-mp3', autoStart: true, source: 'ui'
+            })
+          });
+          input.checked = false;
+          if (res.download) upsertDownload(res.download);
+        } catch (err) {
+          failed++;
+          error = err.message;
+        }
+      }
+      renderAll();
+      failedPlaylistUrl = failed ? sourceUrl : null;
+      if (failed) {
+        const message = t('playlist.partial', { n: failed, err: error });
+        $('#playlist-status').textContent = message;
+        showToast(message, 'error');
+      } else {
+        closeModal('modal-playlist');
+        showToast(t('toast.batchQueued', { count: selected.length }), 'success');
+      }
+    } finally {
+      playlistBusy = false;
+      controls.forEach(el => { el.disabled = false; });
+      updatePlaylistSelection();
+    }
+  }
+
+  function bindMediaOptions() {
+    for (const id of ['#add-sub-tr', '#add-sub-en']) {
+      $(id).addEventListener('change', () => {
+        const embed = $('#add-embed-subs');
+        embed.disabled = !selectedSubtitles().length;
+        if (embed.disabled) embed.checked = false;
+      });
+    }
+    $('#btn-load-playlist').addEventListener('click', () => openPlaylist($('#add-url-input').value.trim()));
+    $('#playlist-form').addEventListener('submit', event => {
+      event.preventDefault();
+      if (!playlistBusy) probePlaylist();
+    });
+    $('#playlist-url').addEventListener('input', () => { if (!failedPlaylistUrl) resetPlaylist(); });
+    $('#playlist-search').addEventListener('input', filterPlaylist);
+    $('#playlist-items').addEventListener('change', updatePlaylistSelection);
+    for (const action of ['all', 'clear']) {
+      $('#playlist-' + action).addEventListener('click', () => {
+        for (const input of $$('#playlist-items label:not([hidden]) input')) input.checked = action === 'all';
+        updatePlaylistSelection();
+      });
+    }
+    $('#playlist-queue').addEventListener('click', queuePlaylist);
   }
 
   const MAX_BATCH_ITEMS = 500;
@@ -4190,33 +4826,49 @@
     }
   }
 
-  let clipCheckTimer = null;
-  function scheduleClipboardCheck() {
-    if (state.settings.clipboardMonitor === false) return;
-    if (clipCheckTimer) clearTimeout(clipCheckTimer);
-    clipCheckTimer = setTimeout(checkClipboardForUrl, 400);
+  const handledLinks = new Set();
+  let clipboardRequest = 0;
+
+  function readClipboardPreference() {
+    try { return localStorage.getItem('clipboardMonitorEnabled') === 'true'; }
+    catch { return false; }
+  }
+
+  function hideClipboard() {
+    state.pendingClipboardUrl = '';
+    $('#clipboard-banner').classList.add('hidden');
+    $('#clipboard-url-text').textContent = '';
+    $('#clipboard-url-text').title = '';
+  }
+
+  function setClipboardMonitor(enabled) {
+    state.clipboardMonitorEnabled = enabled;
+    $('#set-clipboard-monitor').checked = enabled;
+    clipboardRequest++;
+    if (!enabled) hideClipboard();
+    try { localStorage.setItem('clipboardMonitorEnabled', String(enabled)); }
+    catch { showToast(t('clip.storage'), 'error'); }
   }
 
   async function checkClipboardForUrl() {
-    if (state.settings.clipboardMonitor === false) return;
-    if (!navigator.clipboard || !navigator.clipboard.readText) return;
-    if ($('.modal-backdrop:not(.hidden)') || $('#onboarding-overlay:not(.hidden)')) return;
+    if (!state.clipboardMonitorEnabled) return;
+    const request = ++clipboardRequest;
     try {
-      const text = await Promise.race([
-        navigator.clipboard.readText(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 250))
-      ]);
-      const url = String(text || '').trim();
+      if (!navigator.clipboard?.readText) return;
+      const text = await navigator.clipboard.readText();
+      if (request !== clipboardRequest || !state.clipboardMonitorEnabled) return;
+      hideClipboard();
+      const url = text.trim();
       if (!/^https?:\/\/[^\s]+$/i.test(url)) return;
-      if (url === state.lastPromptedClipboardUrl) return;
-      if (state.downloads.some((d) => d.url === url && (isActiveStatus(d.status) || d.status === 'queued'))) return;
-
+      const parsed = new URL(url);
+      if (!parsed.hostname || parsed.username || parsed.password || handledLinks.has(url)) return;
+      if (state.downloads.some(d => d.url === url || d.url === parsed.href)) return;
       state.pendingClipboardUrl = url;
       $('#clipboard-url-text').textContent = url;
       $('#clipboard-url-text').title = url;
       $('#clipboard-banner').classList.remove('hidden');
     } catch {
-      // clipboard permission unavailable or timed out
+      // Clipboard access can be denied by the browser or OS.
     }
   }
 
@@ -4566,6 +5218,65 @@
     badge.style.color = inWin ? 'var(--status-success)' : 'var(--status-warning)';
   }
 
+  let domainDraft = [];
+
+  function renderDomainRules(updatedIndex) {
+    const list = $('#domain-list');
+    const existing = list.children?.[updatedIndex];
+    if (!existing) list.textContent = '';
+    domainDraft.forEach((rule, index) => {
+      if (existing && index !== updatedIndex) return;
+      const row = existing || document.createElement('div');
+      row.className = 'domain-row';
+      const label = document.createElement('label');
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.checked = rule.enabled;
+      toggle.setAttribute('aria-label', t('domain.toggle', { host: rule.host }));
+      toggle.onchange = () => { rule.enabled = toggle.checked; };
+      label.append(toggle, rule.host);
+      const count = document.createElement('span');
+      count.textContent = t('domain.count', { n: rule.maxConnections });
+      const speed = document.createElement('span');
+      speed.textContent = rule.speedLimitKBps ? t('domain.rate', { n: rule.speedLimitKBps }) : t('domain.unlimited');
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-xs btn-ghost';
+      remove.textContent = t('domain.delete');
+      remove.onclick = () => {
+        domainDraft.splice(index, 1);
+        renderDomainRules();
+      };
+      row.textContent = '';
+      row.append(label, count, speed, remove);
+      if (!existing) list.append(row);
+    });
+  }
+
+  function addDomainRule() {
+    const host = $('#domain-host');
+    const rules = normalizeDomainRules([{
+      host: host.value, maxConnections: $('#domain-connections').valueAsNumber,
+      speedLimitKBps: $('#domain-speed').valueAsNumber, enabled: true
+    }]);
+    if (!rules) return showToast(t('domain.invalid'), 'error');
+    const size = domainDraft.length;
+    const index = upsertDomainRule(domainDraft, rules[0]);
+    if (index < 0) return showToast(t('domain.full'), 'error');
+    host.value = '';
+    renderDomainRules(index);
+    host.focus();
+    if (index < size) {
+      showToast(t('domain.duplicate'), 'success');
+      const row = $('#domain-list').children?.[index];
+      row?.scrollIntoView({ block: 'nearest' });
+      row?.animate?.([
+        { backgroundColor: 'var(--accent-primary-soft)' },
+        { backgroundColor: 'transparent' }
+      ], 1500);
+    }
+  }
+
   async function openSettingsModal(initialTab = 'general') {
     try {
       const [setRes, statusRes, pathsRes, pairRes] = await Promise.all([
@@ -4597,7 +5308,14 @@
     $('#set-speed-limit').value = String(kbps);
     $('#set-language').value = state.lang;
     if ($('#set-launch-startup')) $('#set-launch-startup').checked = state.settings.launchOnStartup !== false;
-    $('#set-clipboard-monitor').checked = state.settings.clipboardMonitor !== false;
+    $('#set-clipboard-monitor').checked = state.clipboardMonitorEnabled;
+    const bandwidth = state.settings.bandwidthSchedule || {};
+    $('#set-bandwidth-enabled').checked = !!bandwidth.enabled;
+    $('#set-bandwidth-start').value = bandwidth.startHour ?? 0;
+    $('#set-bandwidth-end').value = bandwidth.endHour ?? 8;
+    $('#set-bandwidth-inside').value = bandwidth.insideSpeedLimitKBps ?? 0;
+    $('#set-bandwidth-outside').value = bandwidth.outsideSpeedLimitKBps ?? 2048;
+    $('#set-post-download-action').value = state.settings.postDownloadAction || 'none';
     $('#set-auto-extract').checked = Boolean(state.settings.autoExtractArchives);
     $('#set-sound-notify').checked = state.settings.soundOnComplete !== false;
     $('#set-desktop-notify').checked = state.settings.desktopNotify !== false;
@@ -4610,6 +5328,11 @@
     updateSchedulerStatusBadge();
 
     $('#set-proxy-url').value = state.settings.proxyUrl || '';
+    domainDraft = (state.settings.domainRules || []).map(rule => ({ ...rule }));
+    $('#domain-host').value = '';
+    $('#domain-connections').value = '4';
+    $('#domain-speed').value = '0';
+    renderDomainRules();
     $('#set-connect-timeout').value = String(state.settings.connectTimeoutSec ?? 15);
     $('#set-max-retries').value = String(state.settings.maxRetries ?? 4);
     $('#set-user-agent').value = state.settings.userAgent || '';
@@ -4639,17 +5362,356 @@
 
   function switchSettingsTab(tab) {
     $$('[data-settings-tab]').forEach((b) => b.classList.toggle('active', b.dataset.settingsTab === tab));
-    ['general', 'network', 'categories', 'extensions', 'media'].forEach((pane) => {
+    ['general', 'automation', 'network', 'categories', 'extensions', 'media'].forEach((pane) => {
       const el = $(`#settings-pane-${pane}`);
       if (el) el.classList.toggle('hidden', pane !== tab);
+    });
+    const content = $('#modal-settings .settings-content');
+    if (content) content.scrollTop = 0;
+  }
+
+  let pendingAction = null;
+  let postActionRevision = 0;
+
+  function restorePostAction(snapshot) {
+    if (snapshot?.pendingAction) showPostAction(snapshot.pendingAction);
+    else if (snapshot?.pendingAction === null) clearPostAction();
+  }
+
+  function clearPostAction() {
+    postActionRevision++;
+    clearInterval(pendingAction?.timer);
+    pendingAction = null;
+    $('#post-action-banner').classList.add('hidden');
+  }
+
+  function renderPostAction() {
+    if (!pendingAction) return;
+    const seconds = Math.ceil((pendingAction.deadline - Date.now()) / 1000);
+    if (seconds <= 0) return clearPostAction();
+    const message = t('post.' + pendingAction.action + 'Alert', { n: seconds });
+    const label = $('#post-action-text');
+    if (label.textContent !== message) label.textContent = message;
+    const error = $('#post-action-error');
+    const detail = pendingAction.failed ? t('post.failed') : '';
+    if (error.textContent !== detail) error.textContent = detail;
+    $('#btn-cancel-post-action').disabled = !!pendingAction.busy;
+  }
+
+  function showPostAction({ action, countdownSec = 30, token, deadline }, timestamp) {
+    if (token && token === pendingAction?.token) return;
+    clearPostAction();
+    if (action === 'notify') return showToast(t('post.finished'), 'info');
+    if (action !== 'sleep' && action !== 'shutdown') return;
+    const now = Date.now();
+    deadline ??= (Number.isFinite(timestamp) ? Math.min(timestamp, now) : now) + countdownSec * 1000;
+    if (!Number.isFinite(deadline) || deadline <= now) return;
+    pendingAction = { action, token, deadline, timer: setInterval(renderPostAction, 250) };
+    $('#post-action-banner').classList.remove('hidden');
+    renderPostAction();
+  }
+
+  async function cancelPostAction() {
+    const current = pendingAction;
+    if (!current || current.busy) return;
+    current.busy = true;
+    current.failed = false;
+    renderPostAction();
+    try {
+      const result = await apiFetch('/api/system/post-action/cancel', {
+        method: 'POST', body: JSON.stringify({ token: current.token })
+      });
+      if (result?.canceled === false) throw new Error(t('post.failed'));
+      if (current === pendingAction) clearPostAction();
+    } catch {
+      if (current !== pendingAction) return;
+      current.busy = false;
+      current.failed = true;
+      renderPostAction();
+    }
+  }
+
+  const palette = { open: false, index: 0, matches: [], previous: null };
+
+  function paletteCommands() {
+    const click = id => () => $('#' + id).click();
+    const commands = [
+      ['palette.add', click('btn-add-url'), 'Ctrl N'],
+      ['playlist.load', () => openPlaylist()],
+      ['palette.batch', click('btn-batch-modal'), 'Ctrl B'],
+      ['list.export', click('btn-export-list')],
+      ['list.import', click('btn-import-list')],
+      ['topbar.pauseAll', click('btn-pause-all')],
+      ['topbar.resumeAll', click('btn-resume-all')],
+      ['palette.clear', click('btn-clear-completed')],
+      ['analytics.title', openAnalytics],
+      ['palette.settings', click('btn-settings')],
+      ['palette.scheduler', async () => {
+        await openSettingsModal('automation');
+        $('#bandwidth-schedule').scrollIntoView({ block: 'center' });
+        $('#set-bandwidth-start').focus({ preventScroll: true });
+      }],
+      [state.clipboardMonitorEnabled ? 'palette.disable' : 'palette.enable',
+        () => setClipboardMonitor(!state.clipboardMonitorEnabled)],
+      ['palette.lang', click('btn-lang-toggle')]
+    ].map(([key, run, hint]) => ({ label: t(key), run, hint }));
+    for (const value of ['all', ...CATEGORIES.map(c => c.folder)]) {
+      const name = t(value === 'all' ? 'filter.all' : 'cat.' + value);
+      commands.push({
+        label: t('palette.filter', { name }),
+        run: () => $('.nav-item[data-filter-value="' + value + '"]').click()
+      });
+    }
+    return commands;
+  }
+
+  function searchKey(text) {
+    return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+  }
+
+  function selectCommand(index) {
+    const rows = $('#command-results').children;
+    if (!rows.length) return;
+    palette.index = (index + rows.length) % rows.length;
+    for (const row of rows) row.setAttribute('aria-selected', String(row === rows[palette.index]));
+    const selected = rows[palette.index];
+    $('#command-search').setAttribute('aria-activedescendant', selected.id);
+    selected.scrollIntoView({ block: 'nearest' });
+  }
+
+  function filterCommands() {
+    const input = $('#command-search');
+    const query = searchKey(input.value.trim());
+    const direct = [], fuzzy = [];
+    for (const command of paletteCommands()) {
+      const key = searchKey(command.label);
+      if (key.includes(query)) direct.push(command);
+      else {
+        let i = 0;
+        for (const letter of key) if (letter === query[i]) i++;
+        if (i === query.length) fuzzy.push(command);
+      }
+    }
+    palette.matches = direct.concat(fuzzy);
+    const list = $('#command-results');
+    list.replaceChildren();
+    if (!palette.matches.length) {
+      input.removeAttribute('aria-activedescendant');
+      list.textContent = t('palette.empty');
+      return;
+    }
+    palette.matches.forEach(({ label, hint, run }, i) => {
+      const row = document.createElement('div');
+      row.id = 'command-option-' + i;
+      row.setAttribute('role', 'option');
+      row.textContent = label;
+      if (hint) {
+        const key = document.createElement('kbd');
+        key.textContent = hint;
+        row.append(key);
+      }
+      row.addEventListener('mousedown', e => e.preventDefault());
+      row.addEventListener('click', () => { closePalette(); run(); });
+      list.append(row);
+    });
+    selectCommand(0);
+  }
+
+  function closePalette() {
+    palette.open = false;
+    $('#command-palette').classList.add('hidden');
+    palette.previous?.focus?.();
+  }
+
+  function togglePalette() {
+    if (palette.open) return closePalette();
+    if (state.authPromptOpen || $('.modal-backdrop:not(.hidden)')) return;
+    palette.previous = document.activeElement;
+    palette.open = true;
+    $('#command-palette').classList.remove('hidden');
+    $('#command-search').value = '';
+    $('#command-search').focus();
+    filterCommands();
+  }
+
+  function handlePaletteKey(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (!e.repeat) togglePalette();
+      return true;
+    }
+    if (!palette.open) return false;
+    if (e.isComposing) return true;
+    if (['Escape', 'ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(e.key)) e.preventDefault();
+    if (e.key === 'Escape') closePalette();
+    if (e.key === 'ArrowDown') selectCommand(palette.index + 1);
+    if (e.key === 'ArrowUp') selectCommand(palette.index - 1);
+    if (e.key === 'Enter' && palette.matches.length) {
+      const command = palette.matches[palette.index];
+      closePalette();
+      command.run();
+    }
+    return true;
+  }
+
+  function bindPalette() {
+    if (/Mac/i.test(navigator.platform)) $('#command-hint').textContent = 'Cmd K';
+    $('#btn-command-palette').addEventListener('click', togglePalette);
+    $('#command-search').addEventListener('input', filterCommands);
+    $('#command-palette').addEventListener('click', e => {
+      if (e.target === e.currentTarget) closePalette();
+      else if (palette.open) $('#command-search').focus();
     });
   }
 
   // ---------- Event Wiring ----------
 
+  function validListUrl(value) {
+    return typeof value === 'string' && /^https?:\/\/[^\s/\\?#][^\s\\]*$/i.test(value) &&
+      isValidHttpUrlStrict(value);
+  }
+
+  function extractListUrls(text) {
+    const matches = text.replace(/^[ \t]*#.*$/gm, '').match(/\bhttps?:\/\/[^\s<>"']+/gi) || [];
+    const urls = matches.map(match => {
+      let url = match.replace(/[.,;]+$/, '');
+      if (url.endsWith(')') && !url.includes('(')) url = url.slice(0, -1);
+      return url;
+    });
+    return [...new Set(urls.filter(validListUrl))];
+  }
+
+  function importListUrls(name, text) {
+    if (/\.(txt|urls)$/i.test(name)) return extractListUrls(text);
+    if (!/\.json$/i.test(name)) return [];
+    const rows = JSON.parse(text.replace(/^\uFEFF/, ''));
+    if (!Array.isArray(rows)) return [];
+    return [...new Set(rows.map(row => typeof row?.url === 'string' ? row.url.trim() : '')
+      .filter(validListUrl))];
+  }
+
+  function exportListRows(downloads) {
+    const field = value => typeof value === 'string' ? value : '';
+    const rows = [];
+    for (const task of downloads) {
+      if (!validListUrl(task.url)) continue;
+      // Signed query strings, fragments and userinfo can all carry credentials.
+      const parsed = new URL(task.url);
+      // Skip explicitly credential-bearing paths instead of exporting a partial link.
+      let path;
+      try { path = decodeURIComponent(parsed.pathname); } catch { continue; }
+      if (/(?:^|[/;?&])(?:(?:access[-_]?|refresh[-_]?)?token|api[-_]?key|auth(?:orization)?|cookie|signature|session(?:id)?)[=/:]/i.test(path) ||
+          /\/eyJ[\w-]+\.[\w-]+\.[\w-]+(?:\/|$)/.test(path)) continue;
+      const added = task.addedAt ?? task.createdAt;
+      rows.push({
+        url: parsed.origin + parsed.pathname,
+        filename: field(task.filename),
+        category: field(task.category),
+        status: field(task.status),
+        addedAt: typeof added === 'string' || Number.isFinite(added) ? added : null
+      });
+    }
+    return rows;
+  }
+
+  function exportDownloadList() {
+    const rows = exportListRows(state.downloads);
+    const count = state.downloads.length - rows.length;
+    if (count) showToast(t('list.skipped', { count }), 'info');
+    const json = JSON.stringify(rows, null, 2);
+    const href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'siphra-downloads-export.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+
+  function reviewList(urls, fromDrop) {
+    if (!urls.length) return showToast(t('list.empty'), 'info');
+    if (fromDrop && urls.length === 1) return openAddModal(urls[0], false);
+    $('[data-batch-tab="urls"]').click();
+    const field = $('#batch-urls-text');
+    field.value = urls.join('\n');
+    field.dispatchEvent(new Event('input'));
+    $('#btn-batch-modal').click();
+  }
+
+  async function readListFiles(files, fromDrop) {
+    const urls = new Set();
+    try {
+      for (const file of files) {
+        if (fromDrop && !/\.(txt|urls)$/i.test(file.name)) continue;
+        for (const url of importListUrls(file.name, await file.text())) urls.add(url);
+      }
+    } catch {
+      return showToast(t('list.error'), 'error');
+    }
+    reviewList([...urls], fromDrop);
+  }
+
+  function bindListActions() {
+    const picker = $('#list-file');
+    $('#btn-export-list').addEventListener('click', exportDownloadList);
+    $('#btn-import-list').addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const files = Array.from(picker.files);
+      picker.value = '';
+      if (files.length) readListFiles(files, false);
+    });
+
+    const overlay = $('#url-dropzone');
+    let depth = 0;
+    function resetDrop() {
+      depth = 0;
+      overlay.classList.add('hidden');
+    }
+    window.addEventListener('dragenter', event => {
+      event.preventDefault();
+      if (++depth === 1) overlay.classList.remove('hidden');
+    });
+    window.addEventListener('dragover', event => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    });
+    window.addEventListener('dragleave', () => {
+      if (--depth <= 0) resetDrop();
+    });
+    window.addEventListener('blur', resetDrop);
+    window.addEventListener('dragend', resetDrop);
+    window.addEventListener('drop', event => {
+      event.preventDefault();
+      resetDrop();
+      const data = event.dataTransfer;
+      if (data.files.length) return readListFiles(Array.from(data.files), true);
+      const links = extractListUrls(data.getData('text/uri-list'));
+      reviewList(links.length ? links : extractListUrls(data.getData('text/plain')), true);
+    });
+  }
+
   function bindEvents() {
+    bindListActions();
+    for (const th of $$('th[data-sort-key]')) {
+      const key = th.dataset.sortKey;
+      th.addEventListener('click', () => toggleColumnSort(key));
+      th.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleColumnSort(key);
+        }
+      });
+    }
+    syncSortHeaderIndicators();
     $('#btn-toggle-sidebar').addEventListener('click', () => {
-      $('#sidebar').classList.toggle('collapsed');
+      const sidebar = $('#sidebar');
+      if (window.matchMedia?.('(max-width: 860px)').matches) {
+        sidebar.classList.remove('collapsed');
+        sidebar.classList.toggle('narrow-open');
+      } else {
+        sidebar.classList.toggle('collapsed');
+      }
     });
 
     $('#btn-lang-toggle')?.addEventListener('click', async () => {
@@ -4674,27 +5736,27 @@
 
     $('#btn-clip-probe')?.addEventListener('click', () => {
       const url = state.pendingClipboardUrl;
-      state.lastPromptedClipboardUrl = url;
-      $('#clipboard-banner').classList.add('hidden');
+      hideClipboard();
       if (url) openAddModal(url, true);
     });
 
     $('#btn-clip-download')?.addEventListener('click', () => {
       const url = state.pendingClipboardUrl;
-      state.lastPromptedClipboardUrl = url;
-      $('#clipboard-banner').classList.add('hidden');
+      hideClipboard();
       if (!url) return;
       dispatchOptimisticDownload({ url, autoStart: true, source: 'clipboard' });
     });
 
     $('#btn-clip-dismiss')?.addEventListener('click', () => {
-      if (state.pendingClipboardUrl) {
-        state.lastPromptedClipboardUrl = state.pendingClipboardUrl;
-      }
-      $('#clipboard-banner').classList.add('hidden');
+      if (state.pendingClipboardUrl) handledLinks.add(state.pendingClipboardUrl);
+      hideClipboard();
     });
 
-    window.addEventListener('focus', scheduleClipboardCheck);
+    window.addEventListener('focus', checkClipboardForUrl);
+    window.addEventListener('blur', () => { clipboardRequest++; });
+    bindPalette();
+    bindMediaOptions();
+    $('#btn-cancel-post-action').addEventListener('click', cancelPostAction);
 
     $$('.nav-item[data-filter-type]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4747,6 +5809,7 @@
       openModal('modal-batch');
       setTimeout(() => $('#batch-urls-text')?.focus(), 40);
     });
+    $('#btn-analytics').addEventListener('click', openAnalytics);
     $('#btn-settings').addEventListener('click', () => openSettingsModal('general'));
     $('#btn-empty-ext').addEventListener('click', () => openExtStatusModal());
     $('#btn-sniffed-setup').addEventListener('click', () => openExtStatusModal());
@@ -5308,6 +6371,7 @@
       }
     });
 
+    $('#domain-add').addEventListener('click', addDomainRule);
     $('#btn-save-settings').addEventListener('click', async () => {
       const clamp = (val, min, max, fallback) => {
         const n = Number(val);
@@ -5332,6 +6396,20 @@
       });
 
       const customCategoryRules = collectCustomRulesFromDom();
+      for (const field of $$('#bandwidth-schedule input[type="number"]')) {
+        if (field.validity && !field.validity.valid) {
+          switchSettingsTab('general');
+          field.reportValidity();
+          return;
+        }
+      }
+      const bandwidthSchedule = {
+        enabled: $('#set-bandwidth-enabled').checked,
+        startHour: Number($('#set-bandwidth-start').value),
+        endHour: Number($('#set-bandwidth-end').value),
+        insideSpeedLimitKBps: Number($('#set-bandwidth-inside').value),
+        outsideSpeedLimitKBps: Number($('#set-bandwidth-outside').value)
+      };
       const scheduler = {
         enabled: Boolean($('#set-scheduler-enabled')?.checked),
         startTime: $('#set-scheduler-start')?.value || '01:00',
@@ -5346,6 +6424,7 @@
         maxConcurrentDownloads: clamp($('#set-max-concurrent').value, 1, 10, 3),
         speedLimitBps: speedKbps * 1024,
         globalSpeedLimitKbps: speedKbps,
+        domainRules: domainDraft,
         language: nextLang,
         proxyUrl,
         connectTimeoutSec: clamp($('#set-connect-timeout').value, 3, 300, 15),
@@ -5354,6 +6433,8 @@
         categories,
         customCategoryRules,
         scheduler,
+        bandwidthSchedule,
+        postDownloadAction: $('#set-post-download-action').value,
         autoCapture: $('#set-auto-capture').checked,
         launchOnStartup: $('#set-launch-startup') ? $('#set-launch-startup').checked : true,
         clipboardMonitor: $('#set-clipboard-monitor').checked,
@@ -5372,6 +6453,7 @@
           throw new Error(res?.error || 'Kayıt başarısız');
         }
         state.settings = { ...state.settings, ...(res.settings || patch) };
+        setClipboardMonitor(patch.clipboardMonitor);
         if (nextLang !== state.lang) {
           state.settings._langUserChanged = true;
           applyLanguage(nextLang, false);
@@ -5466,12 +6548,37 @@
       }
     });
 
+    $('#btn-check-ytdlp-update').addEventListener('click', async (event) => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      $('#btn-update-ytdlp').disabled = true;
+      state.ytdlpCheck = { key: 'settings.checking' };
+      renderYtdlpCheck();
+      try {
+        const result = await apiFetch('/api/media/ytdlp/check-update?force=1');
+        state.ytdlpCheck = {
+          key: result.updateAvailable ? 'settings.ytdlpAvailable' : 'settings.ytdlpCurrent',
+          current: result.currentVersion, latest: result.latestVersion
+        };
+      } catch (err) {
+        state.ytdlpCheck = { key: err.message === 'YTDLP_VERSION_UNKNOWN'
+          ? 'settings.ytdlpUnknown' : 'settings.ytdlpCheckFailed' };
+      } finally {
+        btn.disabled = false;
+        $('#btn-update-ytdlp').disabled = false;
+        renderYtdlpCheck();
+      }
+    });
+
     $('#btn-update-ytdlp').addEventListener('click', async () => {
       const btn = $('#btn-update-ytdlp');
+      $('#btn-check-ytdlp-update').disabled = true;
       btn.disabled = true;
       btn.textContent = t('settings.updatingYtdlp');
       try {
         const res = await apiFetch('/api/engine/update-ytdlp', { method: 'POST' });
+        state.ytdlpCheck = null;
+        renderYtdlpCheck();
         showToast(res.message || t('toast.ytdlpUpdated', { ver: res.version || '' }), 'success');
         const healthRes = await apiFetch('/api/health').catch(() => null);
         if (healthRes) updateHealthState(healthRes);
@@ -5483,6 +6590,7 @@
       } finally {
         btn.disabled = false;
         btn.textContent = t('settings.updateYtdlpBtn');
+        $('#btn-check-ytdlp-update').disabled = false;
       }
     });
 
@@ -5498,7 +6606,7 @@
         if (e.target === backdrop) {
           if (backdrop.id === 'modal-share') clearShareTimer();
           if (backdrop.id === 'modal-auth') state.authPromptOpen = false;
-          backdrop.classList.add('hidden');
+          closeModal(backdrop.id);
         }
       });
     });
@@ -5521,12 +6629,14 @@
       const isOnboardingOpen = obOverlay && !obOverlay.classList.contains('hidden');
 
       if (isOnboardingOpen && obState.saving) return;
+      if (!isOnboardingOpen && handlePaletteKey(e)) return;
       if (e.key === 'Escape') {
         if (isOnboardingOpen) {
           closeOnboarding(true);
           return;
         }
         clearShareTimer();
+        playlistProbe?.abort();
         state.authPromptOpen = false;
         $$('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
         $('#context-menu').classList.add('hidden');
@@ -6080,7 +7190,6 @@
         openOnboarding();
       }
     }
-    setTimeout(scheduleClipboardCheck, 600);
     setInterval(() => {
       renderGlobalSpeedometer(true);
     }, 1000);

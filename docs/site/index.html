@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#08090D">
   <title>Siphra Alpha · Windows indirme yöneticisi</title>
-  <meta name="description" content="Siphra v0.1.0-alpha.1 (Public Alpha). Windows için paralel indirme yöneticisi ve tarayıcı eklentileri.">
+  <meta name="description" content="Siphra v0.1.1-alpha (Public Alpha). Windows için paralel indirme yöneticisi ve tarayıcı eklentileri.">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="styles.css">
   <script defer src="app.js"></script>
@@ -13,7 +13,8 @@
 <body id="top">
   <header class="wrap">
     <a class="brand" href="#top"><img src="mark.svg" alt="">Siphra</a>
-    <nav>
+    <button id="menu" aria-controls="navigation" aria-expanded="false" data-en="Menu" hidden>Menü</button>
+    <nav id="navigation" aria-label="Ana gezinme" data-label-en="Main navigation">
       <a href="#ozellikler" data-en="Features">Özellikler</a>
       <a href="#kurulum" data-en="Setup">Kurulum</a>
       <a href="#sss" data-en="FAQ">SSS</a>
@@ -24,7 +25,7 @@
   <main>
     <section class="hero wrap">
       <div class="copy">
-        <div class="edition">v0.1.0-alpha.1 <span>Public Alpha</span></div>
+        <div class="edition">v0.1.1-alpha <span data-en="Public Alpha · Windows">Açık alfa · Windows</span></div>
         <h1><span data-en="One file.">Tek dosya.</span><br><span data-en="Up to 16 lanes.">16 kanala kadar.</span></h1>
         <p data-en="Siphra splits a download into parts on Windows. When one connection finishes, it takes on part of the remaining work.">Siphra, Windows’ta dosyayı parçalara ayırarak indirir. Bir bağlantı işini bitirdiğinde diğerlerinin kalan yükünü paylaşır.</p>
         <div class="actions">
@@ -37,7 +38,7 @@
       </div>
       <figure id="stream">
         <canvas aria-hidden="true"></canvas>
-        <figcaption><span data-en="Fig. 01 / Load sharing demo">Şekil 01 / Yük paylaşımı demosu</span>
+        <figcaption><span data-en="Demo / Simulation · Actual speed depends on network and server capacity.">Demo / Simülasyon · Gerçek hız ağ ve sunucu kapasitesine bağlıdır.</span>
           <button id="pause" hidden>Duraklat</button>
         </figcaption>
       </figure>
@@ -49,22 +50,54 @@
         <p data-en="On servers that support byte ranges, connections fetch separate parts of the same file. Speed depends on the source and your network.">Sunucu bayt aralıklarını destekliyorsa her bağlantı dosyanın ayrı bir bölümünü alır. Hız, kaynağa ve ağına bağlıdır.</p>
       </article>
       <article>
-        <div class="index">02 / HLS · DASH</div>
-        <h2 data-en="Choose a stream">Akış seçimi</h2>
-        <p data-en="Play a video and open the Siphra menu to see detected streams. Available formats vary by site.">Videoyu oynatıp Siphra menüsünü aç. Eklenti, algıladığı akışları listeler. Seçebileceğin biçimler siteye göre değişir.</p>
+        <div class="index">02 / ZEN · CHROMIUM</div>
+        <h2 data-en="Browser bridge">Tarayıcı köprüsü</h2>
+        <p data-en="Send links from Zen or Chromium to the desktop app. The extension lists HLS and DASH streams it can detect on the page.">Zen veya Chromium’dan bağlantıları masaüstüne gönder. Eklenti, sayfada algılayabildiği HLS ve DASH akışlarını listeler.</p>
       </article>
       <article>
         <div class="index">03 / SHA-256</div>
         <h2 data-en="File verification">Dosya doğrulama</h2>
         <p data-en="Compare the downloaded file’s SHA-256 hash with the checksum published by its source.">İndirilen dosyanın SHA-256 değerini yayıncının verdiği değerle karşılaştırarak dosyanın bütünlüğünü kontrol et.</p>
       </article>
+      <article>
+        <div class="index">04 / <kbd>Ctrl+K</kbd></div>
+        <h2 data-en="Command palette">Komut paleti</h2>
+        <p data-en="Type a few letters to add a video, pause the queue or filter by category. Use the arrow keys and press Enter.">Video eklemek, kuyruğu duraklatmak veya kategori seçmek için birkaç harf yaz. Yön tuşlarıyla komutu seçip Enter’a bas.</p>
+      </article>
+      <article>
+        <div class="index">05 / 00:00 – 08:00</div>
+        <h2 data-en="Bandwidth scheduler">Bant genişliği zamanlayıcısı</h2>
+        <p data-en="Set two speed limits. For example, download without a cap overnight and limit transfers to 2,048 KB/s during the day.">İki hız sınırı belirle. Örneğin gece yarısından sabah sekize kadar sınırsız indir, gündüz hızı 2048 KB/s ile sınırla.</p>
+      </article>
+      <article>
+        <div class="index" data-en="06 / QUEUE">06 / KUYRUK</div>
+        <h2 data-en="Post-download actions">İndirme sonrası işlemler</h2>
+        <p data-en="When the queue finishes, get a notification or choose sleep or shutdown. You have 30 seconds to cancel either power action.">Kuyruk bitince bildirim al ya da bilgisayarı uykuya geçir veya kapat. Uyku ve kapatma işlemlerini 30 saniye içinde iptal edebilirsin.</p>
+      </article>
+      <article>
+        <div class="index">07 / URL</div>
+        <h2 data-en="Drag and drop URLs">Bağlantıları sürükle ve bırak</h2>
+        <p data-en="Drop a link into Siphra or import a batch of URLs. Enable Clipboard Monitor in Settings to review copied links before adding them.">Bir bağlantıyı Siphra’ya bırak veya birden çok adresi toplu içe aktar. Kopyaladığın bağlantıları eklemeden önce gözden geçirmek için ayarlardan pano izleyicisini aç.</p>
+      </article>
+      <article>
+        <div class="index">08 / HLS</div>
+        <h2 data-en="Video clips">Video kesitleri</h2>
+        <p data-en="Set start and end times to save a clip. Siphra downloads supported HLS segments in parallel. The portable ZIP includes yt-dlp and FFmpeg.">Bir kesit kaydetmek için başlangıç ve bitiş zamanlarını seç. Siphra desteklenen HLS akışlarının parçalarını paralel indirir. Taşınabilir pakette yt-dlp ve FFmpeg bulunur.</p>
+      </article>
+      <article>
+        <div class="index">09 / NODE.JS</div>
+        <h2 data-en="0 npm dependencies">0 npm bağımlılığı</h2>
+        <p data-en="The engine uses built-in Node.js modules. The app used about 47 MB of RAM at idle in one test. Memory use varies by system and workload.">İndirme motoru Node.js’in yerleşik modüllerini kullanır. Uygulama bir testte boşta yaklaşık 47 MB RAM kullandı. Bellek kullanımı sisteme ve iş yüküne göre değişir.</p>
+      </article>
     </section>
     <section class="wrap guide" id="kurulum">
       <h2 data-en="Getting started">Kurulum</h2>
       <div>
         <h3 data-en="Open the desktop app">Masaüstü uygulamasını aç</h3>
+        <p data-en="Windows 10/11 x64 requires the x64 .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime. This alpha is unsigned. SmartScreen may show a warning.">Windows 10/11 x64 için .NET 8 Desktop Runtime (x64) ve Microsoft Edge WebView2 Runtime gerekir. Bu alfa sürümü imzasız olduğu için SmartScreen uyarı gösterebilir.</p>
         <p><a href="https://github.com/jasonbreakberk/siphra/releases">GitHub Releases</a> <span data-en="lists available builds. For a portable Windows build, extract the ZIP and launch Siphra.exe.">sayfasında yayımlanan paketleri bulabilirsin. Taşınabilir Windows paketini kullanıyorsan ZIP’i bir klasöre çıkar ve Siphra.exe’yi çalıştır.</span></p>
-        <h3 data-en="Load the extension from source">Eklentiyi kaynak koddan yükle</h3>
+        <h3 data-en="Optional browser setup">İsteğe bağlı tarayıcı kurulumu</h3>
+        <p data-en="Keep Siphra running and use the extension files in the extracted ZIP.">Siphra açıkken ZIP’ten çıkardığın klasördeki eklenti dosyalarını kullan.</p>
         <p data-en="Chromium browsers — Open chrome://extensions, enable developer mode, choose Load unpacked and select the following folder.">Chromium tabanlı tarayıcılarda chrome://extensions sayfasını aç. Geliştirici modunu etkinleştir, “Paketlenmemiş öğe yükle” ile şu klasörü seç.</p>
         <code>extensions/chromium</code>
         <p data-en="Firefox and Zen — Open about:debugging#/runtime/this-firefox and choose Load Temporary Add-on. Select the file below. Repeat after restarting your browser.">Firefox ve Zen’de about:debugging#/runtime/this-firefox sayfasını aç. “Geçici eklenti yükle” ile aşağıdaki dosyayı seç. Tarayıcıyı yeniden başlattığında bu adımı tekrarla.</p>
@@ -90,7 +123,7 @@
   </main>
   <footer class="wrap">
     <a class="brand" href="#top"><img src="mark.svg" alt="">Siphra</a>
-    <span>v0.1.0-alpha.1 (Public Alpha)</span>
+    <span>v0.1.1-alpha (Public Alpha)</span>
   </footer>
 </body>
 </html>

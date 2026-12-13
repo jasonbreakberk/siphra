@@ -184,3 +184,144 @@ test('revocation survives restart and blocks automatic pairing', async t => {
   try { assert.equal((await pair(restarted.url)).status, 403); }
   finally { await restarted.close(); }
 });
+
+test('YouTube mirror expansion prioritizes fvip VIP slot on regional mn fallback nodes', () => {
+  const job = new MediaDownloadJob({ id: 'yt-mirror-1', url: 'https://www.youtube.com/watch?v=LTpnAS1o1SI' });
+  const raw = 'https://rr6---sn-u0g3oxu-pnuk.googlevideo.com/videoplayback?mn=sn-u0g3oxu-pnuk,sn-nv47lnsk&fvip=4&itag=140';
+  const hosts = job._expandMirrorUrls(raw).map((u) => new URL(u).hostname);
+  assert.deepEqual(hosts, [
+    'rr6---sn-u0g3oxu-pnuk.googlevideo.com',
+    'rr4---sn-nv47lnsk.googlevideo.com',
+    'rr6---sn-nv47lnsk.googlevideo.com',
+    'rr1---sn-nv47lnsk.googlevideo.com',
+    'rr2---sn-nv47lnsk.googlevideo.com'
+  ]);
+
+  const noFvip = 'https://rr6---sn-u0g3oxu-pnuk.googlevideo.com/videoplayback?mn=sn-u0g3oxu-pnuk,sn-ajnv4c-53&itag=140';
+  const hostsNoFvip = job._expandMirrorUrls(noFvip).map((u) => new URL(u).hostname);
+  assert.deepEqual(hostsNoFvip, [
+    'rr6---sn-u0g3oxu-pnuk.googlevideo.com',
+    'rr6---sn-ajnv4c-53.googlevideo.com',
+    'rr1---sn-ajnv4c-53.googlevideo.com',
+    'rr2---sn-ajnv4c-53.googlevideo.com',
+    'rr3---sn-ajnv4c-53.googlevideo.com'
+  ]);
+});
+
+test('parallel range downloader fails fast on HTTP 403 and settles on premature socket close', { timeout: 5000 }, async t => {
+  const http = require('node:http');
+  const dir = directory(t);
+  let hits403 = 0;
+  const server403 = http.createServer((req, res) => {
+    hits403 += 1;
+    res.writeHead(403);
+    res.end('Forbidden');
+  });
+  await new Promise((r) => server403.listen(0, '127.0.0.1', r));
+  t.after(() => server403.close());
+  const port403 = server403.address().port;
+
+  const job403 = new MediaDownloadJob(
+    { id: 'par-403', url: `http://127.0.0.1:${port403}/v.mp4`, connections: 2, allowPrivateNetwork: true },
+    { allowPrivateNetwork: true }
+  );
+  const dest403 = path.join(dir, 'v403.mp4');
+  await assert.rejects(
+    () => job403._downloadDirectStreamParallelRange(
+      `http://127.0.0.1:${port403}/v.mp4`,
+      {},
+      dest403,
+      { totalBytes: 512 * 1024, finalUrl: `http://127.0.0.1:${port403}/v.mp4` },
+      { allowPrivateNetwork: true }
+    ),
+    /HTTP 403/
+  );
+  // maxConns clamps minimum concurrency to 4, so 4 workers may fire once each, but must NOT retry 4x (which would be 16)
+  assert.ok(hits403 <= 4, `expected fast-fail <=4 requests on 403, got ${hits403}`);
+
+  const serverDrop = http.createServer((req, res) => {
+    res.writeHead(206, {
+      'Content-Range': 'bytes 0-131071/262144',
+      'Content-Length': '131072'
+    });
+    res.write(Buffer.alloc(4096, 65));
+    res.socket.destroy();
+  });
+  await new Promise((r) => serverDrop.listen(0, '127.0.0.1', r));
+  t.after(() => serverDrop.close());
+  const portDrop = serverDrop.address().port;
+
+  const jobDrop = new MediaDownloadJob(
+    { id: 'par-drop', url: `http://127.0.0.1:${portDrop}/drop.mp4`, connections: 2, allowPrivateNetwork: true },
+    { allowPrivateNetwork: true }
+  );
+  const destDrop = path.join(dir, 'drop.mp4');
+  await assert.rejects(
+    () => jobDrop._downloadDirectStreamParallelRange(
+      `http://127.0.0.1:${portDrop}/drop.mp4`,
+      {},
+      destDrop,
+      { totalBytes: 262144, finalUrl: `http://127.0.0.1:${portDrop}/drop.mp4` },
+      { allowPrivateNetwork: true }
+    )
+  );
+});
+
+test('HLS master probe detects live child playlists and selects resolutionless variant_N', { timeout: 5000 }, async t => {
+  const http = require('node:http');
+  const { probeMediaUrl } = require('../src/engine/mediaEngine');
+  const dir = directory(t);
+  let requestedVariant = null;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/master.m3u8') {
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+      res.end([
+        '#EXTM3U',
+        '#EXT-X-STREAM-INF:BANDWIDTH=2000000',
+        '/high.m3u8',
+        '#EXT-X-STREAM-INF:BANDWIDTH=800000',
+        '/low.m3u8'
+      ].join('\n'));
+      return;
+    }
+    if (req.url === '/high.m3u8') {
+      requestedVariant = 'high';
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+      res.end('#EXTM3U\n#EXTINF:4.0,\n/seg1.ts\n'); // no EXT-X-ENDLIST => live
+      return;
+    }
+    if (req.url === '/low.m3u8') {
+      requestedVariant = 'low';
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+      res.end('#EXTM3U\n#EXTINF:4.0,\n/seg_low.ts\n#EXT-X-ENDLIST\n');
+      return;
+    }
+    if (req.url === '/seg_low.ts') {
+      res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+      res.end(Buffer.alloc(1024, 0x47));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const port = server.address().port;
+
+  const info = await probeMediaUrl(`http://127.0.0.1:${port}/master.m3u8`, { headers: {}, allowPrivateNetwork: true });
+  assert.equal(info.isLive, true);
+  assert.ok(info.qualities.some((q) => q.id === 'variant_2'));
+
+  requestedVariant = null;
+  const outPath = path.join(dir, 'low.ts');
+  const job = new MediaDownloadJob(
+    { id: 'hls-var2', url: `http://127.0.0.1:${port}/master.m3u8`, quality: 'variant_2', savePath: outPath, allowPrivateNetwork: true },
+    { allowPrivateNetwork: true }
+  );
+  const handled = await job._tryNativeHls(
+    `http://127.0.0.1:${port}/master.m3u8`,
+    {},
+    { dirPath: dir, baseName: 'low', ext: 'ts', savePath: outPath, audioOnly: false }
+  );
+  assert.equal(handled, true);
+  assert.equal(requestedVariant, 'low');
+});

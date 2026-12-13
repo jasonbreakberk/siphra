@@ -1,99 +1,74 @@
 # Contributing to Siphra
 
-Thank you for your interest in contributing to **Siphra**. Siphra is a zero-dependency Node.js + native Windows WebView2 download manager and video sniffer built for **Zen Browser (Firefox/Gecko)** and **Chromium-based browsers**.
+The current release is **v0.1.0-alpha.1 (Public Alpha)**. Keep changes focused on one behavior and include a way to reproduce the result.
 
----
+## Run from source
 
-## Development Setup
+Use Windows 10 or 11 x64 and PowerShell. From a checkout of the repository, open the folder containing `package.json`. The engine declares Node.js 18 or later. For release work, use Node.js 24.x starting at 24.12.0.
 
-### Prerequisites
-- **Windows 10 / 11 (x64)**
-- **Node.js 18+** (`v24.22.3` bundled in portable builds — zero external npm dependencies required)
-- **.NET 8 SDK** (only needed when modifying or rebuilding `native/Siphra.Desktop`)
-- **WebView2 Runtime** (pre-installed on Windows 11)
-
-### Running the Engine & Web UI Locally
 ```powershell
-git clone https://github.com/<owner>/siphra.git
-cd siphra
-npm start
+node --version
+npm run dev
 ```
-The local HTTP/WebSocket bridge starts on `http://127.0.0.1:45780`.
 
-### Building the Native Windows Executable (`Siphra.exe`)
-```powershell
-npm run build:exe
-# or directly:
-powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1
-```
-This publishes `Siphra.exe`, copies `WebView2Loader.dll` into `bin/`, and sets Medium Mandatory Integrity Level on binaries. Pass `-DesktopShortcut` if you also want a Desktop shortcut (`Siphra.lnk`).
+This starts the local engine and opens the web UI. Use `npm start` for the engine alone. The default address is `http://127.0.0.1:45780`. Stop the server with `Ctrl+C` before running end-to-end tests.
 
-### Packaging a Portable Release
-To build and SHA-256 verify `release/Siphra-Portable-win-x64.zip` + `release/Siphra-Portable-win-x64.manifest.json` (including `Siphra.exe`, bundled `node/node.exe`, `yt-dlp.exe`, `ffmpeg.exe`, and both browser extensions):
+The JavaScript code uses zero external npm dependencies. You can work on the HTTP engine and web UI without building the Windows host. For media work, provide `bin/yt-dlp.exe` and `bin/ffmpeg.exe`.
+
+## Find the code
+
+| Area | Start here |
+| --- | --- |
+| HTTP ranges, work stealing and SHA-256 verification | `src/engine/httpDownloader.js` |
+| HLS, clipping and SponsorBlock | `src/engine/mediaEngine.js` |
+| Folder rules and Zip-Slip checks | `src/engine/categorizer.js` |
+| Queue state and bandwidth profiles | `src/engine/store.js` |
+| Pairing, per-client access and queue completion actions | `src/server/index.js` |
+| Command Palette and clipboard suggestions | `src/ui/` |
+| WebView2 host and Windows tray | `native/Siphra.Desktop/` |
+| Browser integration | `extensions/firefox-zen/` (MV2) and `extensions/chromium/` (MV3) |
+
+For overlay changes, edit `extensions/shared/content-overlay.js` first. Copy it unchanged to both browser folders before packaging. The packager checks that all three copies match. Reload both extensions using the [browser setup instructions](README.md#connect-a-browser) and check the popup, handoff and keyboard navigation.
+
+## Build the portable package
+
+Install the .NET 8 SDK and WebView2 Runtime. The desktop app targets the x64 .NET 8 Desktop Runtime. Finish active transfers and exit Siphra first. The build script stops running Siphra processes.
+
+For a desktop-only build, run `npm run build:exe`. It publishes `Siphra.exe` at the repository root and places `WebView2Loader.dll` in `bin/`.
+
+For the full package, check these inputs first.
+
+- Provide a Windows x64 Node.js 24.x executable at version 24.12.0 or later in that series. The packager checks `node/node.exe` before installed copies. An older local copy can cause a failure even when `node --version` looks correct.
+- Place trusted Windows builds of `yt-dlp.exe` and `ffmpeg.exe` in `bin/`. Review other executables and DLLs in that folder because the packager includes them too.
+
 ```powershell
 npm run package
-# or directly:
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1
 ```
 
----
+This builds the desktop host, rebuilds the extension archives in `extensions/dist/`, bundles the runtime and verifies the portable package. It produces two files under `release/`.
 
-## Project Architecture
+- `Siphra-Portable-win-x64.zip`
+- `Siphra-Portable-win-x64.manifest.json`
 
-```text
-siphra/
-├── src/
-│   ├── engine/
-│   │   ├── httpDownloader.js   # 1-16 segment HTTP/HTTPS downloader + work-stealing + proxy
-│   │   ├── mediaEngine.js      # yt-dlp + ffmpeg + native parallel HLS (.m3u8) engine
-│   │   ├── categorizer.js      # Folder routing & RFC 5987 filename/collision resolver
-│   │   └── store.js            # Atomic JSON state store & queue concurrency scheduler
-│   ├── server/
-│   │   └── index.js            # 127.0.0.1:45780 REST + RFC 6455 WebSocket + SSE bridge
-│   └── ui/
-│       ├── index.html          # Dark-mode desktop UI (TR / EN)
-│       ├── styles.css          # Obsidian/Zinc design tokens
-│       └── app.js              # Client state, WebSocket sync, 64-block segment inspector
-├── native/
-│   ├── Siphra.Desktop/         # .NET 8 WinForms + WebView2 host (outputs Siphra.exe)
-│   ├── Siphra.Desktop.Tests/   # Native runtime & security verification tests
-│   └── build.ps1               # Build & integrity script
-├── extensions/
-│   ├── shared/                 # Canonical Shadow DOM overlay (content-overlay.js)
-│   ├── firefox-zen/            # Zen Browser / Firefox extension
-│   ├── chromium/               # Chrome / Edge / Brave / Opera MV3 extension
-│   └── dist/                   # Packaged siphra-firefox-zen.xpi & siphra-chromium.zip
-├── scripts/
-│   ├── package-portable.ps1    # Single-source portable release packager
-│   └── verify-portable.ps1     # SHA-256 & runtime integrity verifier
-├── test/                       # Unit, audit & desktop release verification suites
-└── tests/
-    └── e2e_verify.js           # Full end-to-end verification suite
+Run `npm run verify` to check the existing ZIP against its SHA-256 manifest and the current source tree. Repackage after changing bundled files.
+
+## Test a change
+
+Run the following from the repository root with a current portable build. Some tests inspect release artifacts, so a fresh checkout alone is insufficient.
+
+```powershell
+node --test
+npm test
 ```
 
----
+- `node --test` uses Node's test runner to discover suites under `test/`. For a focused run, pass a test file, for example `node --test test/desktop_release_verify.test.js`.
+- `npm test` runs `tests/e2e_verify.js`. It checks the desktop executable, portable ZIP, public documentation and download behavior against local fixtures.
 
-## Verification & Code Standards
+Add a regression test for bug fixes. For example, a checksum mismatch should leave no completed file at the destination. For sleep or shutdown changes, use a stub for the power action and test cancellation before the countdown expires.
 
-Before opening a Pull Request, please verify:
+## Submit a change or report a bug
 
-1. **Syntax check all JS files:**
-   ```powershell
-   Get-ChildItem src, extensions -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName }
-   ```
-2. **Zero-Emoji UI Gate:** UI and extension files (`src/ui/`, `extensions/*/popup.*`, `extensions/shared/content-overlay.js`) use `1.5px` stroke inline SVGs instead of emojis.
-3. **Run the verification suites:**
-   ```powershell
-   npm test
-   node test/desktop_release_verify.test.js
-   ```
-4. **Sync extension copies:** If you edit `extensions/shared/content-overlay.js`, copy it to both `extensions/firefox-zen/content-overlay.js` and `extensions/chromium/content-overlay.js`, then run `npm run package` to rebuild `extensions/dist/`.
-
----
-
-## Reporting Bugs & Suggesting Features
-
-Open an issue describing:
-- Windows & browser version (e.g., Zen Browser, Chrome, Edge, Brave)
-- Steps to reproduce
-- Relevant excerpts from `data/voltdm-engine.log` or `data/voltdm-ui.log` (sanitize personal URLs and tokens first)
+- Describe the problem, expected behavior, actual result and shortest reproduction. Include the Siphra version, Windows version and, where relevant, browser and extension versions.
+- For pull requests, list the commands you ran, their results and any checks you skipped. Include a screenshot for visible changes and check both English and Turkish layouts.
+- Keep the engine free of external npm dependencies. Use the existing SVG icons and design tokens. Keep public docs and UI text free of emoji and personal paths.
+- Share only sanitized log excerpts. Remove usernames, local paths, cookies, pairing tokens and private or signed URLs. Exclude local state and unrelated build outputs from the diff.

@@ -60,7 +60,7 @@
   const prefetchedVideos = new WeakSet(); // video elements already prefetched
   const prefetchTimers = new WeakMap(); // video -> timer id
   let pendingMutations = [];
-  let mutationFlushRaf = 0;
+  let mutationFlushRaf = null;
 
   function pruneAndSetProbeCache(url, data) {
     const now = Date.now();
@@ -94,8 +94,8 @@
   let openDropdownVideo = null;
   let scanScheduled = false;
   let scanTimer = null;
-  let positionScheduled = false;
-  let pointerMoveScheduled = false;
+  let positionRaf = null;
+  let pointerRaf = null;
   let cachedTabStreams = [];
   let pointerX = -9999;
   let pointerY = -9999;
@@ -392,6 +392,51 @@
     }
   }
 
+  function isInstagramUrl(urlStr) {
+    try {
+      const host = new URL(urlStr).hostname.toLowerCase().replace(/^www\./, '');
+      return host === 'instagram.com' || host.endsWith('.instagram.com');
+    } catch {
+      return false;
+    }
+  }
+
+  function isTikTokUrl(urlStr) {
+    try {
+      const host = new URL(urlStr).hostname.toLowerCase().replace(/^www\./, '');
+      return host === 'tiktok.com' || host.endsWith('.tiktok.com');
+    } catch {
+      return false;
+    }
+  }
+
+  function isInstagramMediaRoute(urlStr) {
+    try {
+      const u = new URL(urlStr, location.origin);
+      if (!isInstagramUrl(u.href)) return false;
+      const p = u.pathname;
+      return (
+        /^\/(?:reel|reels|p|tv)\/[^/?#]+\/?$/i.test(p) ||
+        /^\/stories\/[^/?#]+\/\d+\/?$/i.test(p)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function normalizeInstagramMediaUrl(urlStr) {
+    try {
+      const u = new URL(urlStr, location.origin);
+      u.hash = '';
+      if (/^\/(?:reel|reels|p|tv)\/[^/?#]+\/?$/i.test(u.pathname)) {
+        u.search = '';
+      }
+      return u.toString();
+    } catch {
+      return urlStr;
+    }
+  }
+
   function resolveEffectiveVideoPageUrl(video) {
     if (isYouTubeUrl(location.href) && !isYouTubeVideoRoute(location.href)) {
       try {
@@ -409,6 +454,55 @@
           if (previewHost && previewHost.href) return previewHost.href;
           const hovered = document.querySelector('ytd-rich-item-renderer:hover a[href*="/watch"], ytd-video-renderer:hover a[href*="/watch"], ytd-grid-video-renderer:hover a[href*="/watch"]');
           if (hovered && hovered.href) return hovered.href;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (isInstagramUrl(location.href)) {
+      if (isInstagramMediaRoute(location.href)) {
+        return normalizeInstagramMediaUrl(location.href);
+      }
+      try {
+        const linkSelector = 'a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/tv/"], a[href*="/stories/"]';
+        const container = video?.closest?.('article, [role="dialog"], section');
+        if (container && typeof container.querySelectorAll === 'function') {
+          for (const a of container.querySelectorAll(linkSelector)) {
+            const href = a?.href || a?.getAttribute?.('href') || '';
+            if (href && isInstagramMediaRoute(href)) {
+              return normalizeInstagramMediaUrl(href);
+            }
+          }
+        }
+        let node = video?.parentElement || null;
+        for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
+          if (typeof node.querySelectorAll === 'function') {
+            for (const a of node.querySelectorAll(linkSelector)) {
+              const href = a?.href || a?.getAttribute?.('href') || '';
+              if (href && isInstagramMediaRoute(href)) {
+                return normalizeInstagramMediaUrl(href);
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (isTikTokUrl(location.href) && !/\/@[^/?#]+\/video\/\d+/i.test(location.pathname)) {
+      try {
+        const ttSelector = 'a[href*="/video/"]';
+        const container = video?.closest?.('article, [data-e2e="recommend-list-item-container"], [data-e2e="user-post-item"], div[class*="DivItemContainer"]');
+        if (container && typeof container.querySelector === 'function') {
+          const link = container.querySelector(ttSelector);
+          if (link && link.href && /\/video\/\d+/i.test(link.href)) return link.href;
+        }
+        let node = video?.parentElement || null;
+        for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
+          if (typeof node.querySelector === 'function') {
+            const link = node.querySelector(ttSelector);
+            if (link && link.href && /\/video\/\d+/i.test(link.href)) return link.href;
+          }
         }
       } catch {
         // ignore
@@ -848,7 +942,11 @@
       }
     }
 
-    const orderedStreams = directSources.length > 0 ? exactMatched : unclaimed;
+    const prioritizedUnclaimed = [
+      ...unclaimed.filter((st) => st.streamType !== 'audio'),
+      ...unclaimed.filter((st) => st.streamType === 'audio')
+    ];
+    const orderedStreams = directSources.length > 0 ? exactMatched : prioritizedUnclaimed;
     const primaryStream = orderedStreams[0] || null;
     const primaryUrl = primaryStream?.url || directSources[0] || '';
     return {
@@ -1453,6 +1551,13 @@
     ];
   }
 
+  function buildDefaultSitePresets() {
+    return [
+      { id: 'best', quality: 'best', formatId: 'best', label: t('bestQuality'), badge: 'HD', badgeCls: 'hd', audioOnly: false, primary: true },
+      { id: 'audio-mp3', quality: 'audio-mp3', formatId: 'audio-mp3', label: t('audioMp3'), badge: 'MP3', badgeCls: 'audio', audioOnly: true }
+    ];
+  }
+
   function normalizeProbedQualities(probeRes) {
     const raw = Array.isArray(probeRes?.qualities)
       ? probeRes.qualities
@@ -1625,18 +1730,25 @@
         ? normalizeProbedQualities(state.probeData)
         : [];
 
-    // 1. YouTube / Supported Video Sites (Twitch, Kick, X/Twitter, Reddit, etc.)
+    // 1. YouTube / Supported Video Sites (Instagram, Twitch, Kick, X/Twitter, Reddit, TikTok, etc.)
     if (isSupportedSite) {
       const sec = document.createElement('div');
       sec.className = 'siphra-section-label';
       sec.textContent = probedList.length ? t('secQuality') : t('secQuick');
-      if (probedList.length || isYouTubeUrl(effectivePageUrl)) add(sec);
+      add(sec);
 
-      const items = probedList.length ? probedList : (isYouTubeUrl(effectivePageUrl) ? buildDefaultYouTubePresets() : []);
+      const items = probedList.length
+        ? probedList
+        : (isYouTubeUrl(effectivePageUrl) ? buildDefaultYouTubePresets() : buildDefaultSitePresets());
       const capturedSel = !isYouTubeUrl(effectivePageUrl) && Array.isArray(state.streams) && state.streams.length > 0
         ? selectStreamsForVideo(entry.video, state.streams)
         : null;
-      const primaryCaptured = capturedSel?.primaryStream || null;
+      const isAmbiguousBlobFeed = Boolean(
+        capturedSel &&
+        capturedSel.directSources.length === 0 &&
+        collectDocumentVideos().size > 1
+      );
+      const primaryCaptured = isAmbiguousBlobFeed ? null : (capturedSel?.primaryStream || null);
       for (const item of items) {
         add(
           qualityRow(entry, item, () => {
@@ -1941,6 +2053,7 @@
   }
 
   function schedulePrefetchProbe(video) {
+    if (document.hidden) return;
     // Perform 0ms synchronous in-DOM extraction (YouTube) and safe public-only background pre-warm; NEVER auto-probe private/LAN URLs
     if (!video || !overlayEnabled || siteExcluded) return;
     const effectivePageUrl = resolveEffectiveVideoPageUrl(video);
@@ -1961,7 +2074,10 @@
     }
     const timerId = setTimeout(() => {
       prefetchTimers.delete(video);
-      if (!video.isConnected || siteExcluded || !overlayEnabled) return;
+      if (document.hidden || !video.isConnected || siteExcluded || !overlayEnabled) {
+        prefetchedVideos.delete(video);
+        return;
+      }
       prewarmVideoProbe(video, { userInitiated: false });
     }, 20);
     prefetchTimers.set(video, timerId);
@@ -2273,7 +2389,7 @@
 
     // Edge-constrained dragging along the video player bounds
     pill.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.isPrimary === false || entry.cancelDrag) return;
+      if (document.hidden || e.button !== 0 || e.isPrimary === false || entry.cancelDrag) return;
       if (e.target === closeBtn || closeBtn.contains(e.target)) return;
 
       const startX = e.clientX;
@@ -2302,11 +2418,7 @@
         }
 
         const rect = video.getBoundingClientRect();
-        const mastheadGuard = isYouTubeUrl(location.href) && rect.top < 56 && rect.bottom > 110 ? 64 : 8;
-        const minLeft = Math.max(8, rect.left + 8);
-        const maxLeft = Math.max(minLeft, Math.min(window.innerWidth - pillWidth - 8, rect.right - pillWidth - 8));
-        const minTop = Math.max(mastheadGuard, rect.top + 8);
-        const maxTop = Math.max(minTop, Math.min(window.innerHeight - pillHeight - 8, rect.bottom - pillHeight - 8));
+        const { minLeft, maxLeft, minTop, maxTop } = pillBounds(rect, pillWidth, pillHeight);
 
         let nextLeft = Math.max(minLeft, Math.min(maxLeft, origLeft + dx));
         let nextTop = Math.max(minTop, Math.min(maxTop, origTop + dy));
@@ -2318,18 +2430,19 @@
         if (Math.abs(nextTop - (rect.top + 12)) < 10) nextTop = Math.max(minTop, rect.top + 12);
         else if (Math.abs(nextTop - (rect.bottom - pillHeight - 12)) < 10) nextTop = Math.min(maxTop, rect.bottom - pillHeight - 12);
 
-        widget.style.left = `${Math.round(nextLeft)}px`;
-        widget.style.top = `${Math.round(nextTop)}px`;
+        widget.style.left = `${Math.round(Math.min(maxLeft, Math.max(minLeft, nextLeft)))}px`;
+        widget.style.top = `${Math.round(Math.min(maxTop, Math.max(minTop, nextTop)))}px`;
       };
 
       const onUp = (ev) => {
-        if (ev.type !== 'blur' && ev.pointerId !== e.pointerId) return;
+        if (!entry.cancelDrag || (ev && ev.pointerId !== e.pointerId)) return;
         entry.cancelDrag = null;
-        window.removeEventListener('blur', onUp);
+        window.removeEventListener('blur', cancelDrag);
+        window.removeEventListener('resize', cancelDrag);
         pill.removeEventListener('lostpointercapture', onUp);
         document.removeEventListener('pointermove', onMove, true);
         document.removeEventListener('pointerup', onUp, true);
-        document.removeEventListener('pointercancel', onUp, true);
+        window.removeEventListener('pointercancel', onUp, true);
 
         if (!dragging) return;
         suppressClickUntil = Date.now() + 260;
@@ -2343,8 +2456,17 @@
           // ignore
         }
 
+        if (ev?.type !== 'pointerup') {
+          // Keep the last saved position. Clamp even if the player is now hidden.
+          const bounds = pillBounds(video.getBoundingClientRect(), pill.offsetWidth || pillWidth, pill.offsetHeight || pillHeight);
+          const x = parseFloat(widget.style.left) || 0;
+          const y = parseFloat(widget.style.top) || 0;
+          widget.style.left = Math.round(Math.max(bounds.minLeft, Math.min(bounds.maxLeft, x))) + 'px';
+          widget.style.top = Math.round(Math.max(bounds.minTop, Math.min(bounds.maxTop, y))) + 'px';
+          if (!document.hidden) positionEntry(entry);
+          return;
+        }
         const rect = video.getBoundingClientRect();
-        if (ev.type !== 'pointerup') return positionEntry(entry);
         const curLeft = parseFloat(widget.style.left) || 0;
         const curTop = parseFloat(widget.style.top) || 0;
         const availW = Math.max(1, rect.width - pillWidth - 24);
@@ -2365,12 +2487,14 @@
         }
       };
 
-      entry.cancelDrag = () => onUp({ type: 'blur' });
+      const cancelDrag = () => onUp();
+      entry.cancelDrag = cancelDrag;
       document.addEventListener('pointermove', onMove, true);
-      window.addEventListener('blur', onUp);
+      window.addEventListener('blur', cancelDrag);
+      window.addEventListener('resize', cancelDrag);
       pill.addEventListener('lostpointercapture', onUp);
       document.addEventListener('pointerup', onUp, true);
-      document.addEventListener('pointercancel', onUp, true);
+      window.addEventListener('pointercancel', onUp, true);
     });
 
     mainBtn.addEventListener('click', (e) => {
@@ -2431,6 +2555,7 @@
   }
 
   function scheduleIdleCheck(entry, delayMs) {
+    if (document.hidden) return;
     if (entry.idleTimer) clearTimeout(entry.idleTimer);
     entry.idleTimer = setTimeout(() => {
       entry.idleTimer = null;
@@ -2463,6 +2588,19 @@
     }
   }
 
+  function pillBounds(rect, pillWidth, pillHeight) {
+    const guard = isYouTubeUrl(location.href) && rect.top < 56 && rect.bottom > 110 ? 64 : 8;
+    const right = Math.max(0, window.innerWidth - pillWidth);
+    const bottom = Math.max(0, window.innerHeight - pillHeight);
+    const minLeft = Math.min(right, Math.max(8, rect.left + 8));
+    const minTop = Math.min(bottom, Math.max(guard, rect.top + 8));
+    return {
+      minLeft, minTop,
+      maxLeft: Math.max(minLeft, Math.min(right - 8, rect.right - pillWidth - 8)),
+      maxTop: Math.max(minTop, Math.min(bottom - 8, rect.bottom - pillHeight - 8))
+    };
+  }
+
   function positionEntry(entry) {
     if (!entry || !entry.widget.isConnected) return;
     if (entry.isDragging) return;
@@ -2475,11 +2613,7 @@
     const pillWidth = entry.pill.offsetWidth || 176;
     const pillHeight = entry.pill.offsetHeight || 30;
 
-    const mastheadGuard = isYouTubeUrl(location.href) && rect.top < 56 && rect.bottom > 110 ? 64 : 8;
-    const minTop = Math.max(mastheadGuard, rect.top + 8);
-    const maxTop = Math.max(minTop, Math.min(window.innerHeight - pillHeight - 8, rect.bottom - pillHeight - 8));
-    const minLeft = Math.max(8, rect.left + 8);
-    const maxLeft = Math.max(minLeft, Math.min(window.innerWidth - pillWidth - 8, rect.right - pillWidth - 8));
+    const { minLeft, maxLeft, minTop, maxTop } = pillBounds(rect, pillWidth, pillHeight);
 
     const rx = sitePosition ? sitePosition.rx : 1;
     const ry = sitePosition ? sitePosition.ry : 0;
@@ -2611,6 +2745,7 @@
 
   function scanVideos() {
     scanScheduled = false;
+    if (document.hidden) return;
     checkUrlChange();
     if (!overlayEnabled || siteExcluded || isPageFullscreen()) return;
 
@@ -2647,12 +2782,13 @@
         schedulePrefetchProbe(video);
       } else {
         positionEntry(trackedVideos.get(video));
+        if (!prefetchedVideos.has(video)) schedulePrefetchProbe(video);
       }
     }
   }
 
   function scheduleScan(delayMs = 110) {
-    if (scanScheduled) return;
+    if (document.hidden || scanScheduled) return;
     scanScheduled = true;
     if (scanTimer) clearTimeout(scanTimer);
     scanTimer = setTimeout(() => {
@@ -2662,10 +2798,10 @@
   }
 
   function scheduleReposition() {
-    if (positionScheduled || trackedVideos.size === 0) return;
-    positionScheduled = true;
-    requestAnimationFrame(() => {
-      positionScheduled = false;
+    if (document.hidden || positionRaf !== null || trackedVideos.size === 0) return;
+    positionRaf = requestAnimationFrame(() => {
+      positionRaf = null;
+      if (document.hidden) return;
       for (const entry of trackedVideos.values()) {
         positionEntry(entry);
       }
@@ -2673,6 +2809,7 @@
   }
 
   function handleVideoActivity(video) {
+    if (document.hidden) return;
     checkUrlChange();
     if (!overlayEnabled || siteExcluded || isPageFullscreen()) return;
     if (!video || video.nodeName !== 'VIDEO') return;
@@ -2698,11 +2835,14 @@
   // SPA Navigation (YouTube yt-navigate-finish, Twitch/Kick/X History API)
   // ---------------------------------------------------------------------------
   function checkUrlChange() {
-    if (location.href === lastKnownUrl) return;
-    const significant = isSignificantUrlChange(lastKnownUrl, location.href);
+    if (document.hidden || location.href === lastKnownUrl) return;
+    const prevUrl = lastKnownUrl;
+    const significant = isSignificantUrlChange(prevUrl, location.href);
     lastKnownUrl = location.href;
     if (!significant) return;
-    cachedTabStreams = [];
+    if (!(isInstagramUrl(prevUrl) && isInstagramUrl(location.href))) {
+      cachedTabStreams = [];
+    }
     dismissedVideos = new WeakSet();
     closeDropdown();
     for (const entry of trackedVideos.values()) {
@@ -2725,24 +2865,18 @@
 
     if (typeof MutationObserver === 'function' && document.documentElement) {
       mutationObserver = new MutationObserver((mutations) => {
-        if (!overlayEnabled || siteExcluded || scanScheduled) return;
+        if (document.hidden || !overlayEnabled || siteExcluded || scanScheduled) return;
         for (let i = 0; i < mutations.length; i++) pendingMutations.push(mutations[i]);
-        if (mutationFlushRaf) return;
+        if (mutationFlushRaf !== null) return;
         mutationFlushRaf = requestAnimationFrame(() => {
-          mutationFlushRaf = 0;
+          mutationFlushRaf = null;
           const batch = pendingMutations;
           pendingMutations = [];
-          if (!overlayEnabled || siteExcluded || scanScheduled || batch.length === 0) return;
+          if (document.hidden || !overlayEnabled || siteExcluded || scanScheduled || batch.length === 0) return;
           if (mutationTouchesVideo(batch)) {
             scheduleScan(110);
           }
         });
-      });
-      mutationObserver.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['src']
       });
     }
 
@@ -2750,6 +2884,7 @@
       document.addEventListener(
         evtName,
         (e) => {
+          if (document.hidden) return;
           const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
           for (const node of path) {
             if (node && node.nodeName === 'VIDEO') {
@@ -2768,10 +2903,10 @@
         pointerX = e.clientX;
         pointerY = e.clientY;
         lastPointerMoveTs = Date.now();
-        if (trackedVideos.size === 0 || pointerMoveScheduled || isPageFullscreen()) return;
-        pointerMoveScheduled = true;
-        requestAnimationFrame(() => {
-          pointerMoveScheduled = false;
+        if (document.hidden || pointerRaf !== null || trackedVideos.size === 0 || isPageFullscreen()) return;
+        pointerRaf = requestAnimationFrame(() => {
+          pointerRaf = null;
+          if (document.hidden) return;
           for (const entry of trackedVideos.values()) {
             updateEntryVisibility(entry);
           }
@@ -2865,22 +3000,68 @@
       }
     }
 
-    if (!siteExcluded) scanVideos();
+    if (!siteExcluded) scheduleScan(0);
     refreshOverlayPrefs().then(() => {
-      if (!siteExcluded) scanVideos();
+      if (!siteExcluded) scheduleScan(0);
     });
-    setTimeout(() => {
-      if (!siteExcluded) scanVideos();
-    }, 80);
-    setTimeout(() => {
-      if (!siteExcluded) scanVideos();
-    }, 250);
-    setInterval(() => {
-      checkUrlChange();
-      if (!siteExcluded && (trackedVideos.size > 0 || document.querySelector('video'))) {
-        scheduleScan();
+    let scanInterval = null;
+    function resumeScanning() {
+      if (document.hidden || scanInterval !== null) return;
+      for (const video of trackedVideos.keys()) resizeObserver?.observe(video);
+      mutationObserver?.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src']
+      });
+      scanInterval = setInterval(() => {
+        if (document.hidden) return;
+        checkUrlChange();
+        if (
+          !siteExcluded &&
+          (trackedVideos.size > 0 ||
+            document.querySelector('video') ||
+            (isRedditUrl(location.href) && document.querySelector('shreddit-player, shreddit-player-2')))
+        ) {
+          scheduleScan();
+        }
+      }, 1500);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        resumeScanning();
+        for (const entry of trackedVideos.values()) {
+          scheduleIdleCheck(entry, Math.max(0, entry.activeUntil - Date.now()) + 50);
+        }
+        scheduleScan(0);
+        return;
       }
-    }, 1500);
+      // One fresh scan on return replaces all mutations while hidden.
+      mutationObserver?.disconnect?.();
+      resizeObserver?.disconnect?.();
+      pendingMutations = [];
+      clearInterval(scanInterval);
+      scanInterval = null;
+      clearTimeout(scanTimer);
+      scanTimer = null;
+      scanScheduled = false;
+      for (const frame of [mutationFlushRaf, positionRaf, pointerRaf]) {
+        if (frame !== null) cancelAnimationFrame(frame);
+      }
+      mutationFlushRaf = positionRaf = pointerRaf = null;
+      for (const [video, entry] of trackedVideos) {
+        entry.cancelDrag?.();
+        clearTimeout(entry.idleTimer);
+        entry.idleTimer = null;
+        if (prefetchTimers.has(video)) {
+          clearTimeout(prefetchTimers.get(video));
+          prefetchTimers.delete(video);
+          prefetchedVideos.delete(video);
+        }
+      }
+    });
+    resumeScanning();
   }
 
   init();

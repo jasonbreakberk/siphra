@@ -15,6 +15,57 @@ const {
   sanitizeFilename
 } = require('./categorizer');
 
+const { normalizeDomainRules: validateRules } = require('../ui/domainRules');
+
+function normalizeDomainRules(input) {
+  const rules = validateRules(input);
+  if (!rules) return null;
+  const unique = new Map();
+  for (const rule of rules) {
+    unique.delete(rule.host);
+    unique.set(rule.host, rule);
+  }
+  return [...unique.values()];
+}
+
+function matchDomainRule(url, domainRules) {
+  if (!Array.isArray(domainRules) || !domainRules.length) return null;
+  let host;
+  try {
+    const target = new URL(url);
+    if (!['http:', 'https:'].includes(target.protocol)) return null;
+    host = target.hostname.replace(/\.$/, '');
+  } catch {
+    return null;
+  }
+  let best = null;
+  for (const rule of domainRules) {
+    if (!rule?.enabled || typeof rule.host !== 'string') continue;
+    if (rule.host === host) return rule;
+    if (rule.host.startsWith('*.') && host.endsWith(rule.host.slice(1)) &&
+        (!best || rule.host.length > best.host.length)) best = rule;
+  }
+  return best;
+}
+
+const DEFAULT_BANDWIDTH = Object.freeze({
+  enabled: false, startHour: 0, endHour: 8, insideSpeedLimitKBps: 0, outsideSpeedLimitKBps: 2048
+});
+const POST_ACTIONS = new Set(['none', 'notify', 'sleep', 'shutdown']);
+
+function normalizeBandwidth(value, base = DEFAULT_BANDWIDTH) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const next = { ...base };
+  for (const [key, n] of Object.entries(value)) {
+    if (!Object.hasOwn(DEFAULT_BANDWIDTH, key)) return null;
+    if (key === 'enabled' ? typeof n !== 'boolean'
+      : key.endsWith('Hour') ? !Number.isInteger(n) || n < 0 || n > 23
+      : !Number.isFinite(n) || n < 0 || n * 1024 > Number.MAX_SAFE_INTEGER) return null;
+    next[key] = n;
+  }
+  return next;
+}
+
 const ACTIVE_STATUSES = new Set(['downloading', 'probing', 'muxing', 'verifying']);
 const TERMINAL_OR_IDLE_STATUSES = new Set([
   'completed',
@@ -86,6 +137,15 @@ function normalizeCategoryIconKey(cat) {
 const ALLOWED_MEDIA_QUALITIES = new Set([
   'best', '2160p', '1440p', '1080p', '720p', '480p', '360p', '240p', 'audio-mp3', 'audio-m4a'
 ]);
+
+function positiveMetric(value) {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function localDateKey(date) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')].join('-');
+}
 
 function toFiniteNumber(val) {
   if (val === undefined || val === null || val === '') return null;
@@ -360,6 +420,8 @@ function buildDefaultSettings() {
     maxConnectionsPerTask: 16,
     speedLimitBps: 0,
     globalSpeedLimitKbps: 0,
+    bandwidthSchedule: { ...DEFAULT_BANDWIDTH },
+    postDownloadAction: 'none',
     connectTimeoutSec: 15,
     maxRetries: 4,
     userAgent: '',
@@ -383,6 +445,7 @@ function buildDefaultSettings() {
     extensionToken: generateApiToken(),
     scheduler: normalizeSchedulerSettings(null),
     customCategoryRules: [],
+    domainRules: [],
     categories: cloneCategories(DEFAULT_CATEGORIES)
   };
 }
@@ -815,6 +878,8 @@ class DownloadStore extends EventEmitter {
     this.settings = buildDefaultSettings();
     this.downloads = new Map();
     this._runtimeSecrets = new Map();
+    this._workCount = 0;
+    this._batchCompleted = 0;
     this._batchRequests = new Map();
     this.sniffedStreams = [];
     this.taskRunner = null;
@@ -988,7 +1053,7 @@ class DownloadStore extends EventEmitter {
           ? loadedSettings.extensionToken.trim()
           : defaults.extensionToken;
       const loadedBps = toFiniteNumber(loadedSettings.speedLimitBps);
-      const loadedKbps = toFiniteNumber(loadedSettings.globalSpeedLimitKbps);
+      const loadedKbps = toFiniteNumber(loadedSettings.globalSpeedLimitKbps ?? loadedSettings.globalSpeedLimitKBps);
       const effectiveBps = loadedBps !== null
         ? Math.max(0, Math.round(loadedBps))
         : (loadedKbps !== null ? Math.max(0, Math.round(loadedKbps)) * 1024 : 0);
@@ -1007,6 +1072,8 @@ class DownloadStore extends EventEmitter {
         ...loadedSettings,
         speedLimitBps: effectiveBps,
         globalSpeedLimitKbps: effectiveKbps,
+        bandwidthSchedule: normalizeBandwidth(loadedSettings.bandwidthSchedule) || defaults.bandwidthSchedule,
+        postDownloadAction: POST_ACTIONS.has(loadedSettings.postDownloadAction) ? loadedSettings.postDownloadAction : 'none',
         connectTimeoutSec: loadedTimeout !== null ? Math.max(3, Math.min(300, Math.round(loadedTimeout))) : defaults.connectTimeoutSec,
         maxRetries: loadedRetries !== null ? Math.max(0, Math.min(20, Math.round(loadedRetries))) : defaults.maxRetries,
         userAgent: typeof loadedSettings.userAgent === 'string' ? loadedSettings.userAgent.trim().slice(0, 512) : '',
@@ -1026,6 +1093,7 @@ class DownloadStore extends EventEmitter {
         extensionToken: validExtToken,
         scheduler: normalizeSchedulerSettings(loadedSettings.scheduler, defaults.scheduler),
         customCategoryRules: normalizeCustomCategoryRules(loadedSettings.customCategoryRules),
+        domainRules: normalizeDomainRules(loadedSettings.domainRules) || [],
         categories: normalizedCategories
       };
       const iconsMigrated = Array.isArray(loadedSettings.categories) &&
@@ -1047,6 +1115,7 @@ class DownloadStore extends EventEmitter {
         loadedSettings.defaultSponsorBlock === undefined ||
         loadedSettings.scheduler === undefined ||
         loadedSettings.customCategoryRules === undefined ||
+        loadedSettings.domainRules === undefined ||
         loadedSettings.autoPairExtensions === undefined ||
         loadedSettings.allowedExtensionOrigins === undefined;
       if (settingsRes.recoveredFrom || iconsMigrated || fieldsMigrated) {
@@ -1113,6 +1182,7 @@ class DownloadStore extends EventEmitter {
       this.downloads.set(task.id, task);
       if (task.batchRequestId && !this._batchRequests.has(task.batchRequestId)) {
         this._batchRequests.set(task.batchRequestId, []);
+        if (this._batchRequests.size > 200) this._batchRequests.delete(this._batchRequests.keys().next().value);
       }
       if (task.batchRequestId) {
         this._batchRequests.get(task.batchRequestId).push(task.id);
@@ -1134,6 +1204,7 @@ class DownloadStore extends EventEmitter {
     if (this.initialized) return this;
     this.acquireLock(options);
     this._load();
+    for (const task of this.downloads.values()) this._trackWork(null, task.status);
     this.initialized = true;
     return this;
   }
@@ -1344,6 +1415,9 @@ class DownloadStore extends EventEmitter {
       quality: raw.quality || null,
       formatId: raw.formatId || null,
       audioOnly: Boolean(raw.audioOnly),
+      subtitleLangs: Array.isArray(raw.subtitleLangs) ? raw.subtitleLangs.slice(0, 5) : [],
+      embedSubtitles: raw.embedSubtitles === true,
+      audioLang: typeof raw.audioLang === 'string' ? raw.audioLang : null,
       clipStart: raw.clipStart !== undefined ? raw.clipStart : null,
       clipEnd: raw.clipEnd !== undefined ? raw.clipEnd : null,
       sponsorBlock: Boolean(raw.sponsorBlock),
@@ -1355,6 +1429,7 @@ class DownloadStore extends EventEmitter {
       downloadedBytes: typeof raw.downloadedBytes === 'number' ? raw.downloadedBytes : 0,
       progress: typeof raw.progress === 'number' ? raw.progress : 0,
       speedBps: typeof raw.speedBps === 'number' ? raw.speedBps : 0,
+      peakSpeedBps: Math.max(positiveMetric(raw.peakSpeedBps), positiveMetric(raw.speedBps)),
       etaSeconds: typeof raw.etaSeconds === 'number' ? raw.etaSeconds : null,
 
       resumable: raw.resumable !== undefined ? Boolean(raw.resumable) : Boolean(raw.supportsRanges),
@@ -1387,7 +1462,7 @@ class DownloadStore extends EventEmitter {
       tags: Array.from(tagsSet),
 
       clientRole: raw.clientRole || null,
-      clientId: raw.clientId || null,
+      clientId: raw.ownerClientId || raw.clientId || null,
       clientJobId: raw.clientJobId || null,
       batchRequestId: raw.batchRequestId || null,
 
@@ -1398,6 +1473,7 @@ class DownloadStore extends EventEmitter {
       mediaInfo: raw.mediaInfo || null,
       source: raw.source || 'ui',
       error: raw.error || null,
+      errorCode: raw.errorCode || null,
       createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
       updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
       completedAt: raw.completedAt || null
@@ -1512,8 +1588,11 @@ class DownloadStore extends EventEmitter {
     this._ensureInit();
     return {
       ...this.settings,
+      ...this.getBandwidthState(),
+      globalSpeedLimitKBps: this.settings.globalSpeedLimitKbps,
       scheduler: normalizeSchedulerSettings(this.settings.scheduler),
       customCategoryRules: normalizeCustomCategoryRules(this.settings.customCategoryRules),
+      domainRules: this.settings.domainRules.map(rule => ({ ...rule })),
       categories: cloneCategories(this.settings.categories)
     };
   }
@@ -1546,6 +1625,24 @@ class DownloadStore extends EventEmitter {
     if (!patch || typeof patch !== 'object') return this.getSettings();
 
     const next = { ...this.settings };
+    if (patch.domainRules !== undefined) {
+      next.domainRules = normalizeDomainRules(patch.domainRules);
+      if (!next.domainRules) {
+        const message = (patch.language ?? next.language) === 'en'
+          ? 'Invalid site-specific rules' : 'Siteye özel kurallar geçersiz';
+        throw Object.assign(new Error(message), { statusCode: 400 });
+      }
+    }
+    if (patch.bandwidthSchedule !== undefined) {
+      next.bandwidthSchedule = normalizeBandwidth(patch.bandwidthSchedule, next.bandwidthSchedule);
+      if (!next.bandwidthSchedule) throw Object.assign(new Error('Invalid bandwidthSchedule'), { statusCode: 400 });
+    }
+    if (patch.postDownloadAction !== undefined) {
+      if (!POST_ACTIONS.has(patch.postDownloadAction)) {
+        throw Object.assign(new Error('Invalid postDownloadAction'), { statusCode: 400 });
+      }
+      next.postDownloadAction = patch.postDownloadAction;
+    }
 
     if (typeof patch.baseDownloadDir === 'string' && patch.baseDownloadDir.trim()) {
       next.baseDownloadDir = path.resolve(patch.baseDownloadDir.trim());
@@ -1563,7 +1660,7 @@ class DownloadStore extends EventEmitter {
       next.maxConnectionsPerTask = Math.max(1, Math.min(32, Math.round(maxConn)));
     }
     const patchBps = toFiniteNumber(patch.speedLimitBps);
-    const patchKbps = toFiniteNumber(patch.globalSpeedLimitKbps);
+    const patchKbps = toFiniteNumber(patch.globalSpeedLimitKbps ?? patch.globalSpeedLimitKBps);
     if (patchKbps !== null && patchBps === null) {
       next.globalSpeedLimitKbps = Math.max(0, Math.round(patchKbps));
       next.speedLimitBps = next.globalSpeedLimitKbps * 1024;
@@ -1682,6 +1779,17 @@ class DownloadStore extends EventEmitter {
   rotateExtensionToken() {
     this._ensureInit();
     return this.updateSettings({ extensionToken: generateApiToken() }).extensionToken;
+  }
+
+  findBridgeTask(clientJobId, canAccess) {
+    this._ensureInit();
+    let forbidden = false;
+    for (const task of this.downloads.values()) {
+      if (task.clientJobId !== clientJobId) continue;
+      if (canAccess(task)) return { task: this.getDownload(task.id), forbidden: false };
+      forbidden = true;
+    }
+    return { task: null, forbidden };
   }
 
   /**
@@ -1837,6 +1945,7 @@ class DownloadStore extends EventEmitter {
         throw err;
       }
     }
+    this._trackWork(null, task.status);
     const pub = this.toPublicTask(task);
     this.emit('download:created', pub);
     return pub;
@@ -1953,8 +2062,10 @@ class DownloadStore extends EventEmitter {
 
     if (batchRequestId) {
       this._batchRequests.set(batchRequestId, prepared.map((t) => t.id));
+      if (this._batchRequests.size > 200) this._batchRequests.delete(this._batchRequests.keys().next().value);
     }
 
+    for (const task of prepared) this._trackWork(null, task.status);
     const publicTasks = prepared.map((t) => {
       const pub = this.toPublicTask(t);
       this.emit('download:created', pub);
@@ -2089,11 +2200,14 @@ class DownloadStore extends EventEmitter {
     const updated = {
       ...existing,
       ...nextPatch,
+      peakSpeedBps: Math.max(existing.peakSpeedBps || 0, positiveMetric(nextPatch.speedBps),
+        positiveMetric(nextPatch.peakSpeedBps)),
       id: existing.id,
       updatedAt: Date.now()
     };
 
     const statusChanged = Boolean(nextPatch.status && nextPatch.status !== prevStatus);
+    if (statusChanged && updated.status !== 'failed') updated.errorCode = null;
     if ('checksumSha256' in nextPatch && !('sha256' in nextPatch)) {
       updated.sha256 = nextPatch.checksumSha256 || null;
     } else if ('sha256' in nextPatch && !('checksumSha256' in nextPatch)) {
@@ -2168,6 +2282,7 @@ class DownloadStore extends EventEmitter {
     }
 
     const pub = this.toPublicTask(updated);
+    if (statusChanged) this._trackWork(prevStatus, updated.status);
     this.emit('download:updated', pub);
     if (statusChanged && updated.status === 'completed') {
       this.emit('download:completed', pub);
@@ -2371,6 +2486,7 @@ class DownloadStore extends EventEmitter {
         // never break removal on hook error
       }
     }
+    this._trackWork(existing.status, null);
     this.emit('tasks:removed', { ids: [id], reason: 'removeDownload' });
     this.emit('download:removed', { id, deletedFile: deletedSavePath, task: pub });
 
@@ -2442,6 +2558,40 @@ class DownloadStore extends EventEmitter {
       }
     }
     return false;
+  }
+
+  getAnalyticsSummary() {
+    this._ensureInit();
+    const today = new Date();
+    const days = new Map();
+    for (let offset = 6; offset >= 0; offset--) {
+      const date = localDateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
+      days.set(date, { date, count: 0, bytes: 0 });
+    }
+    const categories = new Map();
+    let totalCompletedCount = 0;
+    let totalBytesDownloaded = 0;
+    let peakSpeedBps = 0;
+    for (const task of this.downloads.values()) {
+      if (task.status !== 'completed') continue;
+      const bytes = positiveMetric(task.downloadedBytes) || positiveMetric(task.totalBytes);
+      totalCompletedCount++;
+      totalBytesDownloaded += bytes;
+      peakSpeedBps = Math.max(peakSpeedBps, positiveMetric(task.peakSpeedBps), positiveMetric(task.speedBps));
+      const category = task.category || 'Other';
+      if (!categories.has(category)) categories.set(category, { category, count: 0, bytes: 0 });
+      const group = categories.get(category);
+      group.count++;
+      group.bytes += bytes;
+      if (!task.completedAt) continue;
+      const day = days.get(localDateKey(new Date(task.completedAt)));
+      if (day) {
+        day.count++;
+        day.bytes += bytes;
+      }
+    }
+    return { totalCompletedCount, totalBytesDownloaded, peakSpeedBps,
+      byCategory: [...categories.values()], last7Days: [...days.values()] };
   }
 
   /**
@@ -2592,6 +2742,34 @@ class DownloadStore extends EventEmitter {
       this.sniffedStreams = [];
     }
     return true;
+  }
+
+  getBandwidthState(now = Date.now()) {
+    const cfg = this.settings.bandwidthSchedule;
+    const hour = new Date(now).getHours();
+    const inside = cfg.enabled && (cfg.startHour <= cfg.endHour
+      ? hour >= cfg.startHour && hour < cfg.endHour
+      : hour >= cfg.startHour || hour < cfg.endHour);
+    const effectiveSpeedLimitKBps = cfg.enabled
+      ? (inside ? cfg.insideSpeedLimitKBps : cfg.outsideSpeedLimitKBps)
+      : this.settings.speedLimitBps / 1024;
+    return { bandwidthSchedule: { ...cfg }, bandwidthScheduleActive: inside, effectiveSpeedLimitKBps };
+  }
+
+  _trackWork(before, after) {
+    const wasBusy = before === 'queued' || ACTIVE_STATUSES.has(before);
+    const busy = after === 'queued' || ACTIVE_STATUSES.has(after);
+    if (busy === wasBusy) return;
+    if (busy) {
+      if (++this._workCount === 1) this.emit('queue:started');
+      return;
+    }
+    if (after === 'completed') this._batchCompleted++;
+    if (--this._workCount === 0 && this._batchCompleted) {
+      const completedCount = this._batchCompleted;
+      this._batchCompleted = 0;
+      this.emit('queue:finished', { action: this.settings.postDownloadAction, completedCount });
+    }
   }
 
   hasReadyQueuedTask(now = Date.now()) {
@@ -2870,6 +3048,7 @@ function createStore(dataDir) {
 }
 
 module.exports = {
+  matchDomainRule,
   DownloadStore,
   store,
   createStore

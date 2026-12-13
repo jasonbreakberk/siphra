@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const stream = require('stream');
 const { URL } = require('url');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 
 const portSetting = process.env.SIPHRA_PORT?.trim() || process.env.VOLTDM_PORT?.trim() || '45780';
 const configuredPort = /^\+?\d+$/.test(portSetting) ? Number(portSetting) : NaN;
@@ -1363,6 +1363,20 @@ function parseValidatorFromProbe(probe) {
 /**
  * Creates the Siphra HTTP + WebSocket + SSE bridge server.
  */
+function executePowerAction(action, run = execFile) {
+  if (process.env.VOLTDM_DISABLE_POWER_ACTIONS || process.env.NODE_TEST_CONTEXT || process.platform !== 'win32') return;
+  const system = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  const done = err => { if (err) console.error('Power action failed:', err.message); };
+  if (action === 'shutdown') {
+    run(path.join(system, 'shutdown.exe'), ['/s', '/t', '0'], { windowsHide: true }, done);
+  } else if (action === 'sleep') {
+    run(path.join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState("Suspend",$false,$false)'],
+      { windowsHide: true }, done);
+  }
+}
+
 function createVoltServer(options = {}) {
   const categorizer = options.categorizer || require('../engine/categorizer');
   const storeModule = require('../engine/store');
@@ -1377,6 +1391,8 @@ function createVoltServer(options = {}) {
     }
   }
   const mediaEngine = options.mediaEngine || require('../engine/mediaEngine');
+  // HTTP and media consume one shared bandwidth budget.
+  if (httpManager?.globalBucket) mediaEngine.setGlobalBucket?.(httpManager.globalBucket);
   const requireAuth = options.requireAuth !== false;
   const instanceId = store.instanceId || options.instanceId || crypto.randomUUID();
 
@@ -1677,6 +1693,9 @@ function createVoltServer(options = {}) {
   const inFlightRefreshes = new Map();
   const inFlightBridgeJobs = new Map(); // clientJobId -> { taskId, status, promise, controller, canceled, clientId }
   const recentBridgeJobs = new Map();
+  function bridgeKey(auth, clientJobId) {
+    return JSON.stringify([auth.role, auth.clientId || null, clientJobId]);
+  }
   function pruneBridgeJobs(now = Date.now()) {
     for (const [key, job] of recentBridgeJobs) {
       if (job.expiresAt <= now) recentBridgeJobs.delete(key);
@@ -1691,7 +1710,13 @@ function createVoltServer(options = {}) {
       download: accepted ? sanitizeTaskForClient(task) : null
     };
   }
-  const batchHistory = new Map(); // batchRequestId -> response
+  // Keep IDs instead of retaining copies of every task and its segments.
+  const batchHistory = new Map();
+  function rememberBatch(id, payload) {
+    if (!id) return;
+    batchHistory.set(id, { ...payload, downloads: payload.downloads.map(task => task.id) });
+    if (batchHistory.size > 200) batchHistory.delete(batchHistory.keys().next().value);
+  }
   const lastProgressEmit = new Map();
   const windowAutoPausedIds = new Set();
 
@@ -1773,6 +1798,9 @@ function createVoltServer(options = {}) {
     if (!task || typeof task !== 'object') return task;
     let base = typeof store.getPublicTask === 'function' ? store.getPublicTask(task) : { ...task };
     base = { ...base };
+    // Show the running cap without overwriting the user's requested count on resume.
+    const active = activeJobs.get(task.id);
+    if (active?.type === 'http' && active.job?.connections) base.connections = active.job.connections;
     base.headers = sanitizeHeadersForPublicView(base.headers);
     if (typeof base.proxyUrl === 'string' && base.proxyUrl) {
       base.proxyUrl = redactProxyUrl(base.proxyUrl);
@@ -1837,7 +1865,7 @@ function createVoltServer(options = {}) {
       task.source === 'browser-intercept';
     if (!isExtTask) return false;
     const ownerClientId = task.clientId;
-    if (auth && auth.clientId && ownerClientId && ownerClientId !== auth.clientId) {
+    if (auth?.role === 'extension' && (!ownerClientId || ownerClientId !== auth.clientId)) {
       return false;
     }
     return true;
@@ -2499,18 +2527,18 @@ function createVoltServer(options = {}) {
       });
   }
 
-  function applySpeedAndLimitsToEngines(settings) {
-    const speedBps =
-      Number(settings.speedLimitBps) ||
-      (Number(settings.globalSpeedLimitKbps) > 0 ? Number(settings.globalSpeedLimitKbps) * 1024 : 0);
-    const maxConn = Math.max(1, Math.min(32, Number(settings.maxConnectionsPerTask) || 16));
+  let lastSpeedBps;
+  function applyBandwidth() {
+    const speedBps = store.getBandwidthState().effectiveSpeedLimitKBps * 1024;
+    if (speedBps === lastSpeedBps) return;
+    httpManager?.setGlobalSpeedLimit?.(speedBps);
+    mediaEngine.setGlobalSpeedLimit?.(speedBps);
+    lastSpeedBps = speedBps;
+  }
 
-    if (typeof httpEngine.httpDownloader?.setGlobalSpeedLimit === 'function') {
-      httpEngine.httpDownloader.setGlobalSpeedLimit(speedBps);
-    }
-    if (typeof mediaEngine.setGlobalSpeedLimit === 'function') {
-      mediaEngine.setGlobalSpeedLimit(speedBps);
-    }
+  function applySpeedAndLimitsToEngines(settings) {
+    applyBandwidth();
+    const maxConn = Math.max(1, Math.min(32, Number(settings.maxConnectionsPerTask) || 16));
     if (typeof httpEngine.httpDownloader?.setMaxConnectionsPerTask === 'function') {
       httpEngine.httpDownloader.setMaxConnectionsPerTask(maxConn);
     }
@@ -2663,6 +2691,7 @@ function createVoltServer(options = {}) {
       timestamp: Date.now(),
       data: {
         downloads: getAllPublicDownloads(),
+        pendingAction: pendingActionSnapshot(),
         stats: store.getCategoryStats(),
         settings,
         sniffedStreams: store.getSniffedStreams().map((s) => ({
@@ -2797,7 +2826,17 @@ function createVoltServer(options = {}) {
     }
     const prev = lastProgressEmit.get(task.id) || 0;
     if (!effectiveForce && now - prev < 100) return;
-    lastProgressEmit.set(task.id, now);
+    if (activeJobs.has(task.id)) {
+      lastProgressEmit.set(task.id, now);
+      if (lastProgressEmit.size > 512) {
+        const oldest = lastProgressEmit.keys().next().value;
+        lastProgressEmit.delete(oldest);
+        firstByteBroadcasted.delete(oldest);
+      }
+    } else {
+      lastProgressEmit.delete(task.id);
+      firstByteBroadcasted.delete(task.id);
+    }
     if (wsClients.size === 0 && sseClients.size === 0) return;
     const stats = store.getCategoryStats();
     broadcast('download:progress', {
@@ -2810,10 +2849,46 @@ function createVoltServer(options = {}) {
   if (typeof store.setOnTasksRemoved === 'function') {
     store.setOnTasksRemoved((ids = []) => {
       for (const id of ids) {
+        windowAutoPausedIds.delete(id);
+        firstByteBroadcasted.delete(id);
+        lastProgressEmit.delete(id);
         stopShare(id).catch(() => {});
       }
     });
   }
+
+  let pendingAction = null;
+  function pendingActionSnapshot() {
+    if (!pendingAction || pendingAction.deadline <= Date.now()) return null;
+    const { action, token, deadline } = pendingAction;
+    return { action, token, deadline };
+  }
+  function cancelPostAction(token) {
+    if (!pendingAction || (token !== undefined && pendingAction.token !== token)) return false;
+    const previous = pendingAction;
+    pendingAction = null;
+    clearTimeout(previous.timer);
+    broadcast('post_action_canceled', { action: previous.action, token: previous.token });
+    return true;
+  }
+  function onQueueFinished({ action, completedCount }) {
+    if (_shuttingDown) return;
+    cancelPostAction();
+    const token = crypto.randomUUID();
+    const countdownSec = 30;
+    if (action === 'sleep' || action === 'shutdown') {
+      const timer = setTimeout(() => {
+        if (pendingAction?.token !== token || _shuttingDown) return;
+        pendingAction = null;
+        if (store.getSettings().postDownloadAction === action) executePowerAction(action, options.execFile);
+      }, countdownSec * 1000);
+      timer.unref();
+      pendingAction = { action, timer, token, deadline: Date.now() + countdownSec * 1000 };
+    }
+    broadcast('queue_finished', { action, countdownSec, completedCount, token });
+  }
+  store.on('queue:started', cancelPostAction);
+  store.on('queue:finished', onQueueFinished);
 
   // Forward store events to real-time clients (always redacted)
   store.on('download:created', (task) => broadcast('download:created', sanitizeTaskForClient(task)));
@@ -2845,7 +2920,11 @@ function createVoltServer(options = {}) {
     }
     broadcast('downloads:cleared', payload);
   });
-  store.on('settings:updated', (settings) => broadcast('settings:updated', sanitizeSettingsForClient(settings)));
+  store.on('settings:updated', settings => {
+    if (pendingAction && pendingAction.action !== settings.postDownloadAction) cancelPostAction();
+    applyBandwidth();
+    broadcast('settings:updated', sanitizeSettingsForClient(settings));
+  });
 
   /**
    * Decides whether a URL should use mediaEngine vs httpDownloader.
@@ -3208,6 +3287,7 @@ function createVoltServer(options = {}) {
             statusText: 'Hata',
             speedBps: 0,
             activeConnections: 0,
+            errorCode: err?.code || null,
             error: err?.message || String(err)
           },
           { immediate: true }
@@ -3300,7 +3380,7 @@ function createVoltServer(options = {}) {
             if (!_shuttingDown && !_pauseAllInProgress) store.scheduleQueue();
           });
           job.on('failed', (info = {}) => {
-            onMediaError(new Error(info.error || 'Medya indirme başarısız')).catch(() => {});
+            onMediaError(Object.assign(new Error(info.error || 'Medya indirme başarısız'), { code: info.errorCode })).catch(() => {});
           });
           job.on('error', (err) => {
             onMediaError(err).catch(() => {});
@@ -3316,8 +3396,13 @@ function createVoltServer(options = {}) {
     try {
       const manager = httpEngine.httpDownloader;
       const JobClass = httpEngine.HttpDownloadJob;
+      const matchDomainRule = url => storeModule.matchDomainRule(url, settings.domainRules);
+      const domainRule = matchDomainRule(current.initialUrl || current.url);
       const jobOptions = {
-        connections: clampedConnections,
+        matchDomainRule,
+        domainRule,
+        connections: Math.min(clampedConnections, domainRule?.maxConnections ?? maxConnSetting,
+          matchDomainRule(activeTargetUrl)?.maxConnections ?? maxConnSetting),
         maxConnectionsPerTask: maxConnSetting,
         minSplitBytes: current.minSplitBytes || settings.minSplitBytes || 524288,
         proxyUrl: effectiveProxy,
@@ -3345,7 +3430,7 @@ function createVoltServer(options = {}) {
       const taskForJob = {
         ...current,
         clientJobId: jobOptions.clientJobId,
-        connections: clampedConnections,
+        connections: jobOptions.connections,
         headers: mergedHeaders,
         proxyUrl: effectiveProxy,
         proxyPolicy: policy
@@ -3530,6 +3615,7 @@ function createVoltServer(options = {}) {
             statusText: isExpired ? 'Bağlantı Süresi Doldu (URL Yenile)' : 'Hata',
             speedBps: 0,
             activeConnections: 0,
+            errorCode: err?.code || null,
             error: err?.message || String(err)
           },
           { immediate: true }
@@ -3592,18 +3678,13 @@ function createVoltServer(options = {}) {
       throw Object.assign(new Error('Geçersiz clientJobId'), { statusCode: 400 });
     }
     const scopedBridgeKey = clientJobId
-      ? `${auth?.clientId || auth?.role || 'anon'}:${clientJobId}`
+      ? bridgeKey(auth, clientJobId)
       : null;
 
     // #28 + SEC-MED: Scope clientJobId deduplication strictly to caller ownership
     if (clientJobId) {
-      for (const existing of store.getAllDownloads()) {
-        if (existing.clientJobId === clientJobId) {
-          if (auth.role === 'admin' || isExtensionOwnedTask(existing, auth)) {
-            return sanitizeTaskForClient(existing);
-          }
-        }
-      }
+      const { task } = store.findBridgeTask(clientJobId, t => auth.role === 'admin' || isExtensionOwnedTask(t, auth));
+      if (task) return sanitizeTaskForClient(task);
       const existingInFlight = inFlightBridgeJobs.get(scopedBridgeKey);
       if (existingInFlight) {
         if (existingInFlight.canceled) {
@@ -3681,7 +3762,10 @@ function createVoltServer(options = {}) {
         throw err;
       }
 
-      const isMedia = shouldUseMediaEngine(rawUrl, body);
+      const languages = require('../engine/mediaEngine').normalizeMediaLanguages(body);
+      const isMedia = shouldUseMediaEngine(rawUrl, body) || Boolean(
+        languages.subtitleLangs.length || languages.embedSubtitles || languages.audioLang
+      );
       const scheduledAt = parseSchedule(body.scheduledAt);
       const queued = shouldQueue(body);
       const autoStart = queued && body.autoStart !== false;
@@ -3793,6 +3877,7 @@ function createVoltServer(options = {}) {
           isMedia: true,
           quality: body.quality || settings.defaultMediaQuality || 'best',
           formatId: body.formatId || null,
+          ...languages,
           audioOnly,
           clipStart,
           clipEnd,
@@ -3917,6 +4002,7 @@ function createVoltServer(options = {}) {
       promise: null,
       createdAt: Date.now()
     };
+    if (inFlightBridgeJobs.size >= 500) throw Object.assign(new Error('Bridge busy'), { statusCode: 429 });
     recentBridgeJobs.delete(scopedBridgeKey);
     inFlightBridgeJobs.set(scopedBridgeKey, bridgeEntry);
     const promise = runEnqueue(bridgeEntry).finally(() => {
@@ -3988,6 +4074,7 @@ function createVoltServer(options = {}) {
   function evaluateSchedulerLoop() {
     if (!initialized || _shuttingDown) return;
     const settings = getRawSettings();
+    applyBandwidth();
     const scheduler = settings.scheduler;
     const now = Date.now();
 
@@ -4475,6 +4562,10 @@ function createVoltServer(options = {}) {
         }
       }
 
+      if (method === 'GET' && pathname === '/api/stats/analytics') {
+        return sendJson(req, res, 200, { ok: true, ...store.getAnalyticsSummary() }, activePort);
+      }
+
       if (method === 'GET' && pathname === '/api/stats/summary') {
         const allTasks = store.getAllDownloads();
         let completedCount = 0;
@@ -4523,6 +4614,7 @@ function createVoltServer(options = {}) {
           200,
           {
             ok: true,
+            ...store.getBandwidthState(),
             totalDownloads: allTasks.length,
             completedCount,
             activeCount,
@@ -4758,6 +4850,7 @@ function createVoltServer(options = {}) {
             ok: true,
             downloads,
             tasks: downloads,
+            pendingAction: pendingActionSnapshot(),
             categories: stats.categories || settings.categories,
             stats,
             settings,
@@ -4768,6 +4861,18 @@ function createVoltServer(options = {}) {
       }
 
       // Probe URL (Direct File vs Video/Stream)
+      if (method === 'POST' && pathname === '/api/media/playlist/probe') {
+        if (auth.role !== 'admin') return sendJson(req, res, 403, { ok: false, error: 'Forbidden' }, activePort);
+        const body = await parseJsonBody(req);
+        if (!isValidHttpUrl(body.url)) {
+          return sendJson(req, res, 400, { ok: false, error: 'Invalid playlist URL' }, activePort);
+        }
+        const url = body.url.trim();
+        await assertPublicNetworkTarget(url);
+        const result = await mediaEngine.probePlaylist(url);
+        return sendJson(req, res, 200, result, activePort);
+      }
+
       if (method === 'POST' && (pathname === '/api/probe' || pathname === '/api/media/probe')) {
         const body = await parseJsonBody(req);
         if (!isValidHttpUrl(body.url)) {
@@ -4895,28 +5000,33 @@ function createVoltServer(options = {}) {
       // Bridge Job Status & Cancel (#28)
       const bridgeJobMatch = pathname.match(/^\/api\/bridge\/job\/([^/]+?)(?:\/(cancel))?$/);
       if (bridgeJobMatch) {
+        if (auth.role === 'extension' && !auth.clientId) {
+          return sendJson(req, res, 403, { ok: false, error: 'Forbidden' }, activePort);
+        }
         const clientJobId = decodeURIComponent(bridgeJobMatch[1]);
         const isCancelAction = bridgeJobMatch[2] === 'cancel';
-        const scopedJobKey = `${auth?.clientId || auth?.role || 'anon'}:${clientJobId}`;
-        const findInFlightBridgeJob = () => {
-          pruneBridgeJobs();
-          if (inFlightBridgeJobs.has(scopedJobKey)) return inFlightBridgeJobs.get(scopedJobKey);
-          if (recentBridgeJobs.has(scopedJobKey)) return recentBridgeJobs.get(scopedJobKey);
-          if (auth.role === 'admin') {
-            for (const collection of [inFlightBridgeJobs, recentBridgeJobs]) {
-              for (const entry of collection.values()) {
-                if (entry.clientJobId === clientJobId) return entry;
-              }
+        const scopedJobKey = bridgeKey(auth, clientJobId);
+        pruneBridgeJobs();
+        const { task, forbidden } = store.findBridgeTask(clientJobId,
+          t => auth.role === 'admin' || isExtensionOwnedTask(t, auth));
+        let inflightForAuth = inFlightBridgeJobs.get(scopedJobKey) || recentBridgeJobs.get(scopedJobKey);
+        if (!task && !inflightForAuth) {
+          for (const collection of [inFlightBridgeJobs, recentBridgeJobs]) {
+            for (const entry of collection.values()) {
+              if (entry.clientJobId !== clientJobId) continue;
+              if (auth.role !== 'admin') return sendJson(req, res, 403, { ok: false, error: 'Forbidden' }, activePort);
+              inflightForAuth = entry;
+              break;
             }
+            if (inflightForAuth) break;
           }
-          return null;
-        };
-        const inflightForAuth = findInFlightBridgeJob();
-        const ownedJob = () => store.getAllDownloads().find(t =>
-          t.clientJobId === clientJobId && (auth.role === 'admin' || isExtensionOwnedTask(t, auth)));
+          if (forbidden) return sendJson(req, res, 403, { ok: false, error: 'Forbidden' }, activePort);
+          if (!inflightForAuth && (method === 'DELETE' || isCancelAction)) {
+            return sendJson(req, res, 404, { ok: false, found: false }, activePort);
+          }
+        }
 
         if (method === 'GET' && !isCancelAction) {
-          const task = ownedJob();
           if (task) {
             return sendJson(
               req,
@@ -4958,7 +5068,6 @@ function createVoltServer(options = {}) {
         }
 
         if (method === 'DELETE' || (method === 'POST' && isCancelAction)) {
-          const task = ownedJob();
           const inflight = inflightForAuth;
           if (inflight) {
             inflight.canceled = true;
@@ -5041,7 +5150,8 @@ function createVoltServer(options = {}) {
 
         if (batchRequestId && batchHistory.has(batchRequestId)) {
           const prev = batchHistory.get(batchRequestId);
-          return sendJson(req, res, 200, { ...prev, deduplicated: true }, activePort);
+          const downloads = prev.downloads.map(id => store.getPublicDownload(id)).filter(Boolean).map(sanitizeTaskForClient);
+          return sendJson(req, res, 200, { ...prev, downloads, count: downloads.length, deduplicated: true }, activePort);
         }
 
         const expanded = expandAndValidateBatch({
@@ -5152,7 +5262,7 @@ function createVoltServer(options = {}) {
             downloads: publicDownloads,
             invalidItems: [...expanded.invalidItems, ...(resBatch.invalidItems || [])]
           };
-          if (batchRequestId) batchHistory.set(batchRequestId, payload);
+          rememberBatch(batchRequestId, payload);
           if (body.autoStart !== false) store.scheduleQueue();
           return sendJson(req, res, payload.deduplicated ? 200 : 201, payload, activePort);
         }
@@ -5191,13 +5301,7 @@ function createVoltServer(options = {}) {
           downloads: created,
           invalidItems: failedItems
         };
-        if (batchRequestId) {
-          batchHistory.set(batchRequestId, payload);
-          while (batchHistory.size > 200) {
-            const oldest = batchHistory.keys().next().value;
-            batchHistory.delete(oldest);
-          }
-        }
+        rememberBatch(batchRequestId, payload);
         return sendJson(req, res, 201, payload, activePort);
       }
 
@@ -5786,6 +5890,12 @@ function createVoltServer(options = {}) {
       }
 
       // Settings Endpoints (Admin only; secrets always redacted)
+      if (method === 'POST' && pathname === '/api/system/post-action/cancel') {
+        if (auth.role !== 'admin') return sendJson(req, res, 403, { ok: false, error: 'Forbidden' }, activePort);
+        const body = await parseJsonBody(req);
+        return sendJson(req, res, 200, { ok: true, canceled: cancelPostAction(body?.token) }, activePort);
+      }
+
       if (pathname === '/api/settings') {
         if (method === 'GET') {
           const settings = sanitizeSettingsForClient();
@@ -5800,6 +5910,7 @@ function createVoltServer(options = {}) {
             {
               ok: true,
               settings,
+              pendingAction: pendingActionSnapshot(),
               categories: settings.categories
             },
             activePort
@@ -5822,6 +5933,9 @@ function createVoltServer(options = {}) {
             if (!proxyCheck.valid) {
               return sendJson(req, res, 400, { ok: false, error: proxyCheck.error }, activePort);
             }
+          }
+          if (body.globalSpeedLimitKbps === undefined && body.globalSpeedLimitKBps !== undefined) {
+            body.globalSpeedLimitKbps = body.globalSpeedLimitKBps;
           }
           if (body.globalSpeedLimitKbps !== undefined) {
             const kbps = Number(body.globalSpeedLimitKbps);
@@ -5897,6 +6011,11 @@ function createVoltServer(options = {}) {
             activePort
           );
         }
+      }
+
+      if (method === 'GET' && pathname === '/api/media/ytdlp/check-update') {
+        const result = await mediaEngine.checkYtdlpUpdate({ force: parsedUrl.searchParams.get('force') === '1' });
+        return sendJson(req, res, 200, result, activePort);
       }
 
       // Update yt-dlp Binary
@@ -6136,6 +6255,9 @@ function createVoltServer(options = {}) {
       store.setDispatchSuspended?.(true);
       clearInterval(keepaliveTimer);
       clearInterval(schedulerTimer);
+      cancelPostAction();
+      store.off('queue:started', cancelPostAction);
+      store.off('queue:finished', onQueueFinished);
 
       for (const shareId of Array.from(activeShares.keys())) {
         await stopShare(shareId);

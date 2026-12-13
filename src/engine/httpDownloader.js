@@ -326,12 +326,12 @@ async function writeAllToFileHandle(fileHandle, buffer, position = 0) {
   }
   let totalWritten = 0;
   while (totalWritten < buffer.length) {
-    const res = await fileHandle.write(
-      buffer,
-      totalWritten,
-      buffer.length - totalWritten,
-      position + totalWritten
-    );
+    let res;
+    try {
+      res = await fileHandle.write(buffer, totalWritten, buffer.length - totalWritten, position + totalWritten);
+    } catch (err) {
+      throw categorizer.normalizeDiskError(err);
+    }
     const bytesWritten = res && typeof res.bytesWritten === 'number' ? res.bytesWritten : 0;
     if (bytesWritten <= 0) {
       throw new Error(
@@ -1471,6 +1471,10 @@ function requestWithRedirects(targetUrl, options = {}) {
             currentHeaders = stripSensitiveHeaders(currentHeaders);
           }
 
+          if (options.onRedirect?.(nextUrl) === false) {
+            settleReject(Object.assign(new Error('Redirect slot deferred'), { code: 'EDEFERRED' }));
+            return;
+          }
           currentUrl = nextUrl;
           executeHop(false);
           return;
@@ -1599,11 +1603,20 @@ function buildBotResilientHeaderVariant(baseHeaders, targetUrl, initialUrl = nul
  * following redirects, detecting byte-range support, total size, Content-Disposition filename,
  * Content-Type, strong ETag, Last-Modified, 403/bot-check recovery, AbortSignal, and clientJobId.
  */
+// Keep redirect origins through cache/shared probe clones without serializing them to the API.
+const probeOrigins = Symbol('probeOrigins');
 const _probeCache = new Map();
 const _inflightProbeRequests = new Map();
 const _activeProbesByClientId = new Map();
 const PROBE_CACHE_TTL_MS = 45000;
 const PROBE_CACHE_MAX = 80;
+
+function pruneProbeCache() {
+  const cutoff = Date.now() - PROBE_CACHE_TTL_MS;
+  for (const [key, value] of _probeCache) {
+    if (value.ts <= cutoff) _probeCache.delete(key);
+  }
+}
 
 function getCachedProbe(url, options = {}) {
   if (!url || typeof url !== 'string') return null;
@@ -1622,6 +1635,7 @@ function getCachedProbe(url, options = {}) {
     allowPrivateNetwork,
     isAutoProbe
   });
+  pruneProbeCache();
   const cached = _probeCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < PROBE_CACHE_TTL_MS) {
     return cloneProbeResult(cached.data);
@@ -1746,6 +1760,7 @@ async function probeUrl(url, options = {}) {
       }
     }
 
+    const origins = new Set();
     const attemptProbe = async (useRange, method = 'GET', overrideHeaders = null) => {
       const reqHeaders = scopeHeadersForUrl(
         { ...(overrideHeaders || baseHeaders) },
@@ -1766,6 +1781,7 @@ async function probeUrl(url, options = {}) {
         proxy,
         allowPrivateNetwork,
         isAutoProbe,
+        onRedirect: next => { origins.add(getNormalizedOrigin(next)); },
         signal: internalSignal
       });
     };
@@ -2035,7 +2051,10 @@ async function probeUrl(url, options = {}) {
       retryAfterMs: lastRetryAfterMs || 0,
       error: errorMsg
     };
+    if (origins.size) result[probeOrigins] = Object.freeze([...origins]);
     if (result.ok && !internalSignal.aborted) {
+      pruneProbeCache();
+      _probeCache.delete(cacheKey);
       if (_probeCache.size >= PROBE_CACHE_MAX) {
         const oldestKey = _probeCache.keys().next().value;
         if (oldestKey) _probeCache.delete(oldestKey);
@@ -2047,6 +2066,10 @@ async function probeUrl(url, options = {}) {
 
   let entry = !options.bypassCache ? _inflightProbeRequests.get(cacheKey) : null;
   if (!entry) {
+    if ((!options.bypassCache && _inflightProbeRequests.size >= 256) ||
+        (clientJobId && _activeProbesByClientId.size >= 256)) {
+      throw Object.assign(new Error('Too many active probes'), { statusCode: 429 });
+    }
     const controller = new AbortController();
     const waiters = new Set();
     const promise = executeProbeCore(controller.signal).finally(() => {
@@ -2199,7 +2222,10 @@ class RollingSpeedMeter {
   record(bytes, now = Date.now()) {
     if (!this.startedAt) this.startedAt = now;
     if (bytes > 0) {
-      this.samples.push({ t: now, b: bytes });
+      const last = this.samples.at(-1);
+      if (last && now >= last.t && now - last.t < 10) last.b += bytes;
+      else this.samples.push({ t: now, b: bytes });
+      if (this.samples.length > 256) this.samples.shift();
       this.totalRecorded += bytes;
     }
     this._prune(now);
@@ -2321,7 +2347,13 @@ class HttpDownloadJob extends EventEmitter {
         : 'parens';
 
     const rawMaxConns = task.maxConnectionsPerTask ?? options.maxConnectionsPerTask ?? 16;
-    this.maxConnectionsPerTask = Math.max(1, Math.min(32, Math.floor(Number(rawMaxConns) || 16)));
+    this.matchDomainRule = options.matchDomainRule;
+    if (!this.matchDomainRule && options.domainRules?.length) {
+      const { matchDomainRule } = require('./store');
+      this.matchDomainRule = url => matchDomainRule(url, options.domainRules);
+    }
+    this.domainMaxConnections = options.domainRule?.maxConnections ?? 32;
+    this.maxConnectionsPerTask = Math.max(1, Math.min(this.domainMaxConnections, Math.floor(Number(rawMaxConns) || 16)));
     const reqConns = Number(task.connections ?? options.connections ?? 8) || 8;
     this.connections = Math.max(1, Math.min(this.maxConnectionsPerTask, Math.floor(reqConns)));
 
@@ -2460,7 +2492,11 @@ class HttpDownloadJob extends EventEmitter {
 
     // Rate limiters
     this.globalBucket = options.globalBucket || null;
-    this.jobBucket = new TokenBucket(task.speedLimitBps || options.speedLimitBps || 0);
+    this.domainSpeedBps = (options.domainRule?.speedLimitKBps || 0) * 1024;
+    this.jobBucket = new TokenBucket(0);
+    this.setSpeedLimit(task.speedLimitBps || options.speedLimitBps || 0);
+    this._applyDomainRule(this.initialUrl);
+    this._applyDomainRule(this.resolvedUrl);
 
     // Optional callback hooks passed in options
     this.callbacks = {
@@ -2584,8 +2620,31 @@ class HttpDownloadJob extends EventEmitter {
     return scopeHeadersForUrl(this.headers, this.headersOrigin, targetUrl);
   }
 
+  _setResolvedUrl(url) {
+    this.resolvedUrl = this.finalUrl = url;
+    this._applyDomainRule(url);
+  }
+
+  async _probeWithDomainRules(url, options) {
+    const probe = await probeUrl(url, options);
+    for (const origin of probe[probeOrigins] || []) this._applyDomainRule(origin);
+    return probe;
+  }
+
+  _applyDomainRule(url) {
+    const rule = this.matchDomainRule?.(url);
+    if (!rule) return;
+    this.domainMaxConnections = Math.min(this.domainMaxConnections, rule.maxConnections);
+    this.setMaxConnectionsPerTask(this.maxConnectionsPerTask);
+    const rate = rule.speedLimitKBps * 1024;
+    if (rate > 0 && (!this.domainSpeedBps || rate < this.domainSpeedBps)) {
+      this.domainSpeedBps = rate;
+      this.setSpeedLimit(this.getSpeedLimit());
+    }
+  }
+
   setMaxConnectionsPerTask(n) {
-    const cap = Math.max(1, Math.min(32, Math.floor(Number(n) || 16)));
+    const cap = Math.max(1, Math.min(this.domainMaxConnections, Math.floor(Number(n) || 16)));
     this.maxConnectionsPerTask = cap;
     this.connections = Math.max(1, Math.min(cap, this.connections));
     this.effectiveConnections = Math.max(1, Math.min(cap, this.effectiveConnections || this.connections));
@@ -2652,7 +2711,8 @@ class HttpDownloadJob extends EventEmitter {
   }
 
   setSpeedLimit(bps) {
-    this.jobBucket.setRate(bps);
+    const cap = this.domainSpeedBps;
+    this.jobBucket.setRate(cap && bps > 0 ? Math.min(cap, bps) : cap || bps);
   }
 
   getSpeedLimit() {
@@ -2786,6 +2846,7 @@ class HttpDownloadJob extends EventEmitter {
       checksumSha256: this.checksumSha256 || this.sha256 || null,
       effectiveConnections: this.effectiveConnections,
       error: this.error,
+      errorCode: this.error ? this.errorCode || null : null,
       segments: this.segments.map((s) => ({
         id: s.id,
         startByte: s.startByte,
@@ -2933,7 +2994,9 @@ class HttpDownloadJob extends EventEmitter {
     };
 
     const next = this._sidecarSaveChain.then(run, run);
-    this._sidecarSaveChain = next.catch(() => {});
+    this._sidecarSaveChain = next.catch(err => {
+      if (categorizer.isDiskFull(err) && this.status === 'downloading') void this._failJob(err);
+    });
     return next;
   }
 
@@ -3046,8 +3109,7 @@ class HttpDownloadJob extends EventEmitter {
         }
         if (data.resolvedUrl || data.finalUrl) {
           if (!this.resolvedUrl || this.resolvedUrl === this.initialUrl) {
-            this.resolvedUrl = data.resolvedUrl || data.finalUrl;
-            this.finalUrl = this.resolvedUrl;
+            this._setResolvedUrl(data.resolvedUrl || data.finalUrl);
           }
         }
         if (data.etag && !this.etag) {
@@ -3297,6 +3359,7 @@ class HttpDownloadJob extends EventEmitter {
       return this._runningPromise;
     }
     const p = this._execute().catch((err) => {
+      err = categorizer.normalizeDiskError(err);
       if (
         this.status !== 'paused' &&
         this.status !== 'canceled' &&
@@ -3392,7 +3455,7 @@ class HttpDownloadJob extends EventEmitter {
       this.statusText = 'Sunucu kontrol ediliyor...';
       this._emitProgress();
 
-      const probe = await probeUrl(this.initialUrl, {
+      const probe = await this._probeWithDomainRules(this.initialUrl, {
         headers: this._getHeadersForUrl(this.initialUrl),
         headersOrigin: this.headersOrigin,
         timeoutMs: this.timeoutMs,
@@ -3426,8 +3489,7 @@ class HttpDownloadJob extends EventEmitter {
         }
       }
 
-      this.resolvedUrl = probe.finalUrl || this.initialUrl;
-      this.finalUrl = this.resolvedUrl;
+      this._setResolvedUrl(probe.finalUrl || this.initialUrl);
       this.totalBytes = probe.totalBytes;
       this.supportsRanges = probe.supportsRanges;
       this.etag = probe.etag || this.etag;
@@ -3550,7 +3612,7 @@ class HttpDownloadJob extends EventEmitter {
     const doResolve = async () => {
       if (this._isAbortedOrPaused()) return { ok: false, aborted: true };
       this._reResolveAttempts += 1;
-      const probe = await probeUrl(this.initialUrl, {
+      const probe = await this._probeWithDomainRules(this.initialUrl, {
         headers: this._getHeadersForUrl(this.initialUrl),
         headersOrigin: this.headersOrigin,
         timeoutMs: this.timeoutMs,
@@ -3597,8 +3659,7 @@ class HttpDownloadJob extends EventEmitter {
         this.committedDownloadedBytes = 0;
         this.workStealCount = 0;
         this._hasWrittenAnyBytes = false;
-        this.resolvedUrl = probe.finalUrl || this.initialUrl;
-        this.finalUrl = this.resolvedUrl;
+        this._setResolvedUrl(probe.finalUrl || this.initialUrl);
         this.totalBytes = probe.totalBytes;
         this.supportsRanges = probe.supportsRanges;
         this.etag = probe.etag;
@@ -3608,8 +3669,7 @@ class HttpDownloadJob extends EventEmitter {
         return { ok: true, resetClean: true, probe };
       }
 
-      this.resolvedUrl = probe.finalUrl || this.initialUrl;
-      this.finalUrl = this.resolvedUrl;
+      this._setResolvedUrl(probe.finalUrl || this.initialUrl);
       if (this.totalBytes === null || this.totalBytes === undefined) {
         this.totalBytes = probe.totalBytes;
       }
@@ -3895,7 +3955,7 @@ class HttpDownloadJob extends EventEmitter {
         return;
       }
 
-      const probe = await probeUrl(this.initialUrl, {
+      const probe = await this._probeWithDomainRules(this.initialUrl, {
         headers: this._getHeadersForUrl(this.initialUrl),
         headersOrigin: this.headersOrigin,
         timeoutMs: this.timeoutMs,
@@ -3912,8 +3972,7 @@ class HttpDownloadJob extends EventEmitter {
         throw new Error(probe.error || `Re-probe failed after validator mismatch (${probe.statusCode})`);
       }
 
-      this.resolvedUrl = probe.finalUrl || this.initialUrl;
-      this.finalUrl = this.resolvedUrl;
+      this._setResolvedUrl(probe.finalUrl || this.initialUrl);
       this.totalBytes = probe.totalBytes;
       this.supportsRanges = probe.supportsRanges;
       this.etag = probe.etag;
@@ -4165,6 +4224,7 @@ class HttpDownloadJob extends EventEmitter {
 
     const handleTransientError = async (err, retryAfterMs = 0) => {
       cleanupWorkerHandle();
+      if (categorizer.isDiskFull(err)) return this._failJob(err);
       if (segWrites.size > 0) {
         await Promise.allSettled(Array.from(segWrites));
       }
@@ -4280,6 +4340,12 @@ class HttpDownloadJob extends EventEmitter {
       allowPrivateNetwork: this.allowPrivateNetwork,
       isAutoProbe: this.isAutoProbe,
       signal: workerAbortController.signal,
+      onRedirect: nextUrl => {
+        this._applyDomainRule(nextUrl);
+        // Only the first N active workers may follow a newly capped redirect.
+        const slot = [...this.activeRequests.keys()].indexOf(seg.id);
+        return slot >= 0 && slot < this.maxConnectionsPerTask;
+      },
       onRequest: (req) => {
         currentReq = req;
       }
@@ -4289,8 +4355,7 @@ class HttpDownloadJob extends EventEmitter {
         currentRes = res;
         lastActivityAt = Date.now();
         if (finalUrl) {
-          this.resolvedUrl = finalUrl;
-          this.finalUrl = finalUrl;
+          this._setResolvedUrl(finalUrl);
         }
 
         if (
@@ -4718,6 +4783,12 @@ class HttpDownloadJob extends EventEmitter {
       })
       .catch((err) => {
         if (detachedForReuse) return;
+        if (err?.code === 'EDEFERRED' && !workerClosed) {
+          cleanupWorkerHandle();
+          seg.status = 'pending';
+          this._scheduleWorkers();
+          return;
+        }
         if (workerClosed && seg.currentByte > seg.endByte) return;
         if (err && err.name === 'AbortError' && this._isAbortedOrPaused()) return;
         handleTransientError(err);
@@ -4843,6 +4914,7 @@ class HttpDownloadJob extends EventEmitter {
 
       const handleSingleStreamTransient = async (err, retryAfterMs = 0) => {
         cleanup();
+        if (categorizer.isDiskFull(err)) return this._failJob(err);
         if (this.inFlightWrites.size > 0) {
           await Promise.allSettled(Array.from(this.inFlightWrites));
         }
@@ -4914,8 +4986,7 @@ class HttpDownloadJob extends EventEmitter {
         currentRes = res;
         lastActivityAt = Date.now();
         if (finalUrl) {
-          this.resolvedUrl = finalUrl;
-          this.finalUrl = finalUrl;
+          this._setResolvedUrl(finalUrl);
         }
 
         if (this.status !== 'downloading' || closed || this._isAbortedOrPaused()) {
@@ -5245,6 +5316,7 @@ class HttpDownloadJob extends EventEmitter {
         allowPrivateNetwork: this.allowPrivateNetwork,
         isAutoProbe: this.isAutoProbe,
         signal: attemptAbortController.signal,
+        onRedirect: nextUrl => this._applyDomainRule(nextUrl),
         onRequest: (req) => {
           currentReq = req;
         }
@@ -5299,6 +5371,7 @@ class HttpDownloadJob extends EventEmitter {
         await retryFsOp(() => fs.promises.rename(this.tempPath, this.savePath));
         return this.savePath;
       } catch (renameErr) {
+        if (categorizer.isDiskFull(renameErr)) throw renameErr;
         const stageCopy = `${this.savePath}.stage.${sanitizeTaskIdForFilename(this.id)}.tmp`;
         try {
           await retryFsOp(() => fs.promises.copyFile(this.tempPath, stageCopy));
@@ -5691,8 +5764,7 @@ class HttpDownloadJob extends EventEmitter {
       }
       this.initialUrl = nextUrl;
       this.url = nextUrl;
-      this.resolvedUrl = nextUrl;
-      this.finalUrl = nextUrl;
+      this._setResolvedUrl(nextUrl);
       this.headersOrigin = nextOrigin;
     }
     if (options.headers) {
@@ -5753,6 +5825,7 @@ class HttpDownloadJob extends EventEmitter {
       Range: `bytes=${checkStart}-${checkStart + checkLen - 1}`
     };
     const resp = await requestWithRedirects(targetUrl, {
+      onRedirect: next => this._applyDomainRule(next),
       method: 'GET',
       headers: rangeHeaders,
       headersOrigin: getNormalizedOrigin(targetUrl),
@@ -5836,7 +5909,7 @@ class HttpDownloadJob extends EventEmitter {
     const mergedHeaders = normalizeHeaders(nextRawHeaders);
     const scopedProbeHeaders = scopeHeadersForUrl(mergedHeaders, newOrigin, newUrl);
 
-    const probe = await probeUrl(newUrl, {
+    const probe = await this._probeWithDomainRules(newUrl, {
       headers: scopedProbeHeaders,
       headersOrigin: newOrigin,
       timeoutMs: this.timeoutMs,
@@ -5907,8 +5980,7 @@ class HttpDownloadJob extends EventEmitter {
 
     this.initialUrl = newUrl;
     this.url = newUrl;
-    this.resolvedUrl = probe.finalUrl || newUrl;
-    this.finalUrl = this.resolvedUrl;
+    this._setResolvedUrl(probe.finalUrl || newUrl);
     this.headersOrigin = newOrigin;
     this.rawHeaders = nextRawHeaders;
     this.headers = mergedHeaders;
@@ -6057,6 +6129,7 @@ class HttpDownloadJob extends EventEmitter {
   }
 
   async _failJob(err) {
+    err = categorizer.normalizeDiskError(err);
     if (
       this._published ||
       this.status === 'paused' ||
@@ -6067,6 +6140,7 @@ class HttpDownloadJob extends EventEmitter {
       return;
     }
     this.status = 'failed';
+    this.errorCode = err?.code || null;
     this.statusText = 'Başarısız';
     this.error = err ? err.message || String(err) : 'Unknown error';
     this.speedBps = 0;
@@ -6091,7 +6165,9 @@ class HttpDownloadJob extends EventEmitter {
       } catch (_) {}
     }
 
-    await this._saveSidecarDurable({ useCommitted: false, syncFileHandle: false }).catch(() => {});
+    if (!categorizer.isDiskFull(err)) {
+      await this._saveSidecarDurable({ useCommitted: false, syncFileHandle: false }).catch(() => {});
+    }
     this._destroyAgents();
 
     const snap = this.getSnapshot();

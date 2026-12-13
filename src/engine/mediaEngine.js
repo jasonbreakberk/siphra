@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { isDiskFull, normalizeDiskError } = require('./categorizer');
 const path = require('path');
 const os = require('os');
 const net = require('net');
@@ -10,6 +11,7 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 const EventEmitter = require('events');
+const { pipeline } = require('stream');
 const { spawn, execFile, execFileSync } = require('child_process');
 
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
@@ -183,7 +185,10 @@ class RollingSpeedMeter {
   record(bytes, now = Date.now()) {
     if (bytes <= 0) return;
     if (!this.startedAt) this.startedAt = now;
-    this.samples.push({ t: now, b: bytes });
+    const last = this.samples.at(-1);
+    if (last && now >= last.t && now - last.t < 10) last.b += bytes;
+    else this.samples.push({ t: now, b: bytes });
+    if (this.samples.length > 256) this.samples.shift();
     this._prune(now);
   }
 
@@ -467,7 +472,11 @@ function parseIpv4Bytes(ip) {
 
 function isPrivateIpv4Bytes(bytes) {
   if (!bytes || bytes.length !== 4) return true;
-  const [a, b] = bytes;
+  const [a, b, c] = bytes;
+  // Documentation and benchmarking networks are not public destinations.
+  if (a === 192 && b === 0 && c === 2) return true;
+  if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return true;
+  if (a === 203 && b === 0 && c === 113) return true;
   if (a === 0) return true; // 0.0.0.0/8
   if (a === 10) return true; // 10.0.0.0/8
   if (a === 127) return true; // 127.0.0.0/8
@@ -539,6 +548,7 @@ function isPrivateOrReservedIp(ip) {
 
   const v6 = parseIpv6Bytes(clean);
   if (!v6) return true;
+  if (v6[0] === 0x20 && v6[1] === 1 && v6[2] === 0x0d && v6[3] === 0xb8) return true;
 
   // Unspecified :: or loopback ::1
   let zeroPrefix = true;
@@ -2523,6 +2533,69 @@ function getBinaryStatus(options = {}) {
   };
 }
 
+function parseYtdlpVersion(version) {
+  if (typeof version !== 'string') return null;
+  const match = /^(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?$/.exec(version);
+  if (!match) return null;
+  const [, year, month, day, patch = '0'] = match;
+  const date = new Date(Date.UTC(+year, +month - 1, +day));
+  if (date.getUTCFullYear() !== +year || date.getUTCMonth() !== +month - 1 ||
+      date.getUTCDate() !== +day || !Number.isSafeInteger(+patch)) return null;
+  return [+year, +month, +day, +patch];
+}
+
+// Negative means an update is available. Unknown versions must never imply equality.
+function compareYtdlpVersions(current, latest) {
+  const a = parseYtdlpVersion(current);
+  const b = parseYtdlpVersion(latest);
+  if (!a || !b) return null;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return Math.sign(a[i] - b[i]);
+  }
+  return 0;
+}
+
+// Cache only release metadata so a local installation immediately changes the comparison.
+const ytdlpReleases = new WeakMap();
+
+async function checkYtdlpUpdate({ force = false, fetcher = globalThis.fetch, getStatus = getBinaryStatus } = {}) {
+  let currentVersion = null;
+  try {
+    const status = getStatus({ refresh: force });
+    currentVersion = status.ytDlpVersion;
+    if (!currentVersion || currentVersion === 'ready') {
+      currentVersion = await probeBinaryVersion(status.ytDlpCmd, [...(status.ytDlpPrefixArgs || []), '--version']);
+    }
+    if (!parseYtdlpVersion(currentVersion)) {
+      return { ok: false, currentVersion, error: 'YTDLP_VERSION_UNKNOWN' };
+    }
+
+    let release = ytdlpReleases.get(fetcher);
+    if (force || !release || Date.now() - release.checkedAt >= 15 * 60 * 1000) {
+      const response = await fetcher('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', {
+        headers: { 'User-Agent': 'Siphra' },
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error'
+      });
+      if (!response.ok) return { ok: false, currentVersion, error: 'YTDLP_RELEASE_UNAVAILABLE' };
+      const latestVersion = (await response.json())?.tag_name;
+      if (!parseYtdlpVersion(latestVersion)) {
+        return { ok: false, currentVersion, error: 'YTDLP_INVALID_RELEASE' };
+      }
+      release = {
+        latestVersion,
+        releaseUrl: 'https://github.com/yt-dlp/yt-dlp/releases/tag/' + latestVersion,
+        checkedAt: Date.now()
+      };
+      ytdlpReleases.set(fetcher, release);
+    }
+    return { ok: true, currentVersion, ...release,
+      updateAvailable: compareYtdlpVersions(currentVersion, release.latestVersion) < 0 };
+  } catch {
+    return { ok: false, currentVersion, error: 'YTDLP_CHECK_FAILED' };
+  }
+}
+
 async function ensureFfmpegBinary(options = {}) {
   const existing = findExecutableInPath(FFMPEG_FILENAME);
   if (existing && !options.force) return existing;
@@ -3181,12 +3254,13 @@ async function probeHlsUrl(url, headers = {}, proxyUrl = '', options = {}) {
   await validateHlsPlaylistUrls(parsed, ssrfOpts);
 
   let duration = parsed.totalDuration > 0 ? Math.round(parsed.totalDuration) : null;
+  let masterSubEndList = null;
   const qualities = [];
 
   if (parsed.isMaster && parsed.variants.length > 0) {
     const sorted = [...parsed.variants].sort((a, b) => (b.height || 0) - (a.height || 0) || b.bandwidth - a.bandwidth);
 
-    // Quick sample of top variant to get duration & validate nested sub-playlist URLs
+    // Quick sample of top variant to get duration, live status & validate nested sub-playlist URLs
     if (!duration || !shouldAllowPrivateNetwork(ssrfOpts)) {
       try {
         const subUrl = sorted[0].url;
@@ -3200,6 +3274,7 @@ async function probeHlsUrl(url, headers = {}, proxyUrl = '', options = {}) {
         });
         const subParsed = parseHlsPlaylist(sub.buffer.toString('utf8'), sub.finalUrl);
         await validateHlsPlaylistUrls(subParsed, ssrfOpts);
+        masterSubEndList = Boolean(subParsed.endList);
         if (!duration && subParsed.totalDuration > 0) {
           duration = Math.round(subParsed.totalDuration);
         }
@@ -3321,7 +3396,7 @@ async function probeHlsUrl(url, headers = {}, proxyUrl = '', options = {}) {
     duration,
     uploader: new URL(url).hostname,
     extractor: 'hls-native',
-    isLive: parsed.isMaster ? false : !parsed.endList,
+    isLive: parsed.isMaster ? (masterSubEndList === false) : !parsed.endList,
     isPlaylist: false,
     category: 'Video',
     categoryId: 'video',
@@ -3931,7 +4006,7 @@ async function probeMediaUrl(url, headersOrOptions = {}) {
         internalSignal.addEventListener('abort', onAbort, { once: true });
 
         proc.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
-        proc.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+        proc.stderr.on('data', (chunk) => { stderr = (stderr + chunk.toString('utf8')).slice(-8192); });
         proc.on('error', (err) => {
           clearTimeout(timer);
           internalSignal.removeEventListener('abort', onAbort);
@@ -4188,14 +4263,107 @@ function abortableSleep(ms, signal) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// MediaDownloadJob Class (Handles both Native HLS & yt-dlp)
-// ---------------------------------------------------------------------------
+function playlistHttpUrl(value) {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.username || parsed.password ? null : parsed.href;
+  } catch { return null; }
+}
+
+async function probePlaylist(url, options = {}) {
+  const target = playlistHttpUrl(url);
+  if (!target) throw Object.assign(new Error('Invalid playlist URL'), { statusCode: 400 });
+  await assertPublicHttpTarget(target, {
+    isAutoProbe: true, requireResolvedIp: true, dnsLookup: options.dnsLookup
+  });
+  const runner = options.runner || require('node:util').promisify(execFile);
+  const bin = options.runner ? { ytDlpCmd: YT_DLP_FILENAME } : getBinaryStatus();
+  if (!bin.ytDlpCmd) throw Object.assign(new Error('yt-dlp unavailable'), { statusCode: 503 });
+
+  // Check every outbound hop, including extractor requests and redirects.
+  const job = new MediaDownloadJob({ url: target, isAutoProbe: true }, { dnsLookup: options.dnsLookup });
+  const relay = await job._openYtDlpRelay();
+  try {
+    const args = [...(bin.ytDlpPrefixArgs || []), '--ignore-config', '--flat-playlist',
+      '--dump-single-json', '--playlist-end', '100', '--skip-download', '--no-cache-dir',
+      '--proxy', relay.url, '--', target];
+    const result = await runner(bin.ytDlpCmd, args, {
+      shell: false, windowsHide: true, timeout: 20000, maxBuffer: 16 * 1024 * 1024,
+      env: { ...ytDlpSpawnEnv(), NO_PROXY: '', no_proxy: '' }
+    });
+    const raw = result.stdout ?? result;
+    const data = typeof raw === 'string' || Buffer.isBuffer(raw) ? JSON.parse(raw) : raw;
+    if (!Array.isArray(data.entries)) throw new Error('Invalid playlist');
+    // Validate each distinct host once per playlist, including DNS aliases.
+    const hosts = new Map();
+    async function publicLink(link) {
+      if (!link) return null;
+      const host = new URL(link).hostname;
+      if (!hosts.has(host)) {
+        hosts.set(host, assertPublicHttpTarget(link, {
+          isAutoProbe: true, requireResolvedIp: true, dnsLookup: options.dnsLookup
+        }).then(() => true, () => false));
+      }
+      return await hosts.get(host) ? link : null;
+    }
+    const entries = await Promise.all(data.entries.slice(0, 100).map(async (entry, i) => {
+      const link = playlistHttpUrl(entry?.webpage_url) || playlistHttpUrl(entry?.url);
+      if (!await publicLink(link)) return null;
+      return {
+        id: String(entry.id ?? ''), index: i + 1, title: String(entry.title || ''), url: link,
+        duration: Number.isFinite(entry.duration) && entry.duration >= 0 ? entry.duration : null,
+        thumbnail: await publicLink(playlistHttpUrl(entry.thumbnail) || playlistHttpUrl(entry.thumbnails?.at?.(-1)?.url))
+      };
+    }));
+    const safeEntries = entries.filter(Boolean);
+    return { ok: true, title: String(data.title || ''), uploader: String(data.uploader || data.channel || ''),
+      count: safeEntries.length, entries: safeEntries };
+  } catch (err) {
+    // execFile errors can include the entire command and proxy credentials.
+    throw Object.assign(new Error('Playlist probe failed'), { statusCode: err.killed ? 504 : 502 });
+  } finally {
+    relay.close();
+  }
+}
+
+function normalizeMediaLanguages({ subtitleLangs = [], embedSubtitles = false, audioLang = null }) {
+  const valid = lang => typeof lang === 'string' && /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,4})?$/.test(lang);
+  if (!Array.isArray(subtitleLangs) || !subtitleLangs.every(lang => valid(lang) && lang.toLowerCase() !== 'all') ||
+      typeof embedSubtitles !== 'boolean' ||
+      (audioLang !== null && audioLang !== 'original' && !valid(audioLang))) {
+    throw Object.assign(new Error('Invalid media language options'), { statusCode: 400 });
+  }
+  return { subtitleLangs: [...new Set(subtitleLangs)].slice(0, 5), embedSubtitles, audioLang };
+}
+
+function appendLanguageArgs(args, options, ffmpegReady) {
+  const { subtitleLangs, embedSubtitles, audioLang } = normalizeMediaLanguages(options);
+  if (subtitleLangs.length || embedSubtitles) {
+    args.push('--write-subs', '--write-auto-subs');
+    if (subtitleLangs.length) args.push('--sub-langs', subtitleLangs.join(','));
+    if (ffmpegReady && embedSubtitles) args.push('--embed-subs');
+  }
+  if (audioLang === 'original') args.push('-S', 'lang');
+  else if (audioLang) {
+    const pos = args.indexOf('-f') + 1;
+    const selector = args[pos];
+    const preferred = selector.split('/').map(format => format
+      .replace(/^bv\*/, 'bv')
+      .replace(/(^|\+)(ba|best|b)(?=\[|$)/, '$1$2[language=' + audioLang + ']'))
+      .filter(format => format.includes('[language='));
+    args[pos] = [...preferred, selector].join('/');
+  }
+  return args;
+}
+
+const subtitleExtension = /\.(vtt|srt|ass|ssa|ttml|srv[123]|json3|lrc)$/i;
 
 class MediaDownloadJob extends EventEmitter {
   constructor(task, callbacks = {}) {
     super();
-    this.task = { ...task };
+    this.task = { ...task, ...normalizeMediaLanguages(task) };
+    this._selectLanguages = Boolean(this.task.subtitleLangs.length || this.task.embedSubtitles || this.task.audioLang);
     this.callbacks = typeof callbacks === 'function' ? { onProgress: callbacks } : (callbacks || {});
     this.status = 'probing';
     this._paused = false;
@@ -4277,6 +4445,118 @@ class MediaDownloadJob extends EventEmitter {
       if (shouldAbort()) return;
       await bucket.acquire(byteCount, shouldAbort);
     }
+  }
+
+  // Keep yt-dlp's own format selection, resume and muxing. Meter the response
+  // streams (including opaque TLS tunnels) even when the job starts unlimited.
+  async _openYtDlpRelay() {
+    const proxy = parseProxyUrl(this._proxyUrl);
+    const credentials = 'siphra:' + crypto.randomBytes(24).toString('hex');
+    const authorization = 'Basic ' + Buffer.from(credentials).toString('base64');
+    const sockets = new Set();
+    const server = http.createServer();
+    server.on('connection', socket => {
+      sockets.add(socket);
+      socket.once('close', () => sockets.delete(socket));
+    });
+    const target = async raw => {
+      const { parsed, addresses } = await assertPublicHttpTarget(raw, {
+        ...this._getSsrfOptions(), requireResolvedIp: true
+      });
+      const ip = addresses?.find(a => a.family === 4)?.address || addresses?.[0]?.address;
+      return { parsed, ip: ip || parsed.hostname.replace(/^\[|\]$/g, '') };
+    };
+    const meter = (source, dest) => {
+      const job = this;
+      pipeline(source, async function* (chunks, { signal }) {
+        for await (const chunk of chunks) {
+          if (signal.aborted || job._paused || job._canceled) return;
+          const rate = job._getEffectiveSpeedLimitBps();
+          if (!rate) {
+            yield chunk;
+            continue;
+          }
+          for (let pos = 0; pos < chunk.length;) {
+            const curRate = job._getEffectiveSpeedLimitBps();
+            if (!curRate) {
+              yield Buffer.from(chunk.subarray(pos));
+              break;
+            }
+            const size = Math.max(256, Math.floor(curRate / 10));
+            const part = Buffer.from(chunk.subarray(pos, pos + size));
+            await job._throttleBytes(part.length, signal);
+            if (signal.aborted || job._paused || job._canceled) return;
+            yield part;
+            pos += part.length;
+          }
+        }
+      }, dest, () => {
+        try { source.destroy(); } catch {}
+      });
+    };
+    server.on('connect', async (req, client, head) => {
+      if (req.headers['proxy-authorization'] !== authorization ||
+          !/^(?:\[[\da-f:]+\]|[\w.-]+):\d{1,5}$/i.test(req.url)) return client.destroy();
+      client.on('error', () => client.destroy());
+      try {
+        const { parsed, ip } = await target('https://' + req.url);
+        if (client.destroyed) return;
+        const port = Number(parsed.port || 443);
+        const upstream = proxy
+          ? await openProxyTunnelSocket(proxy, ip, port)
+          : await new Promise((resolve, reject) => {
+              const s = net.connect(port, ip);
+              s.setTimeout(15000);
+              const onErr = (err) => { s.destroy(); reject(err); };
+              s.once('error', onErr);
+              s.once('timeout', () => onErr(new Error('Upstream connect timeout')));
+              s.once('connect', () => {
+                s.setTimeout(0);
+                s.removeListener('error', onErr);
+                resolve(s);
+              });
+            });
+        if (client.destroyed) return upstream.destroy();
+        upstream.on('error', () => client.destroy());
+        client.once('close', () => upstream.destroy());
+        client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        if (head && head.length) upstream.write(head);
+        meter(upstream, client);
+        client.pipe(upstream);
+      } catch { client.destroy(); }
+    });
+    server.on('request', async (req, res) => {
+      if (req.headers['proxy-authorization'] !== authorization || !/^http:\/\//i.test(req.url)) {
+        return res.writeHead(403).end();
+      }
+      try {
+        const { parsed, ip } = await target(req.url);
+        if (res.destroyed) return;
+        const headers = { ...req.headers, host: parsed.host, connection: 'close' };
+        delete headers['proxy-authorization'];
+        delete headers['proxy-connection'];
+        const upstream = issueHttpRequest(parsed, req.url, {
+          headers, method: req.method, hostname: ip, _pinnedIp: ip, agent: false
+        }, proxy, false, response => {
+          res.writeHead(response.statusCode, response.headers);
+          meter(response, res);
+        });
+        upstream.on('error', () => res.destroy());
+        res.once('close', () => upstream.destroy());
+        req.pipe(upstream);
+      } catch { res.destroy(); }
+    });
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    return {
+      url: 'http://' + credentials + '@127.0.0.1:' + server.address().port,
+      close() {
+        server.close();
+        for (const socket of sockets) socket.destroy();
+      }
+    };
   }
 
   _writeOwnerMarker(dirPath) {
@@ -4459,7 +4739,7 @@ class MediaDownloadJob extends EventEmitter {
       try { this.callbacks.onComplete(this.task); } catch {}
     }
     if (status === 'failed' && typeof this.callbacks.onError === 'function') {
-      try { this.callbacks.onError(new Error(this.task.error || 'Media download failed'), this.task); } catch {}
+      try { this.callbacks.onError(Object.assign(new Error(this.task.error || 'Media download failed'), { code: this.task.errorCode }), this.task); } catch {}
     }
   }
 
@@ -4479,7 +4759,8 @@ class MediaDownloadJob extends EventEmitter {
         this._run()
           .catch((err) => {
             if (this._paused || this._canceled) return;
-            this._emitStatus('failed', { error: err.message, statusText: 'Hata' });
+            err = normalizeDiskError(err);
+            this._emitStatus('failed', { error: err.message, errorCode: err.code || null, statusText: 'Hata' });
           })
           .finally(() => {
             _activeMediaJobs.delete(this);
@@ -4739,6 +5020,8 @@ class MediaDownloadJob extends EventEmitter {
 
     this._emitStatus('probing', { statusText: 'Medya Analiz Ediliyor...' });
 
+    if (this._selectLanguages) return this._runYtDlp(url, headers, target);
+
     const isHlsDetected = Boolean(
       isHlsUrl(url) ||
       (!isKnownMediaHost(url) && !hasDirectMediaExtension(url) && await peekHlsSignature(url, headers, this._proxyUrl, { ...ssrfOpts, signal: runAc.signal }))
@@ -4748,10 +5031,8 @@ class MediaDownloadJob extends EventEmitter {
       if (this._paused || this._canceled) return;
       const handled = await this._tryNativeHls(url, headers, target, runAc.signal);
       if (handled || this._paused || this._canceled) return;
-      // SEC-2: Never fall back to unguarded yt-dlp for HLS when private network access is disallowed
-      if (!this._allowPrivateNetwork) {
-        throw makeSsrfError('Güvenlik kısıtlaması nedeniyle özel ağ korumalı HLS akışı yt-dlp yedek yoluna düşürülemedi.');
-      }
+      // Public HLS streams unsupported by native HLS (live, separate audio, byte-range)
+      // fall through to _runYtDlp(), which enforces SSRF protection via _openYtDlpRelay().
     }
 
     if (this._paused || this._canceled) return;
@@ -4795,10 +5076,35 @@ class MediaDownloadJob extends EventEmitter {
     if (parsed.isMaster && parsed.variants.length > 0) {
       const sorted = [...parsed.variants].sort((a, b) => (b.height || 0) - (a.height || 0) || b.bandwidth - a.bandwidth);
       let chosen = sorted[0];
-      const wantedHeight = parseInt(String(this.task.quality || this.task.formatId || '').replace(/[^0-9]/g, ''), 10);
-      if (wantedHeight > 0) {
-        const match = sorted.find((v) => v.height && v.height <= wantedHeight);
-        if (match) chosen = match;
+      const rawQuality = String(this.task.quality || this.task.formatId || '').trim();
+      const variantUrlMatch = this.task.variantUrl
+        ? sorted.find((v) => v.url === this.task.variantUrl)
+        : null;
+      if (variantUrlMatch) {
+        chosen = variantUrlMatch;
+      } else {
+        const variantIdxMatch = rawQuality.match(/^variant_(\d+)$/i);
+        if (variantIdxMatch) {
+          const seenKeys = new Set();
+          const deduped = [];
+          for (const v of sorted) {
+            const key = v.height ? `${v.height}p` : v.url;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            deduped.push(v);
+          }
+          const idx = parseInt(variantIdxMatch[1], 10) - 1;
+          if (idx >= 0 && idx < deduped.length) {
+            chosen = deduped[idx];
+          }
+        } else {
+          const heightMatch = rawQuality.match(/^(\d{3,4})p?$/i);
+          const wantedHeight = heightMatch ? parseInt(heightMatch[1], 10) : 0;
+          if (wantedHeight > 0) {
+            const match = sorted.find((v) => v.height && v.height <= wantedHeight);
+            if (match) chosen = match;
+          }
+        }
       }
       mediaUrl = chosen.url;
       try {
@@ -5241,6 +5547,7 @@ class MediaDownloadJob extends EventEmitter {
               lastSegErr = null;
               break;
             } catch (segErr) {
+              if (isDiskFull(segErr)) throw normalizeDiskError(segErr);
               lastSegErr = segErr;
               if (segErr && (segErr.isSsrfBlocked || segErr.isProxyError)) break;
               if (this._paused || this._canceled || batchAc.signal.aborted || retry >= 2) break;
@@ -5617,7 +5924,8 @@ class MediaDownloadJob extends EventEmitter {
   }
 
   _findVerifiedOutputInStaging(stagingDir, detectedFinalPath, preferredExt) {
-    if (detectedFinalPath && isPathInsideDir(detectedFinalPath, stagingDir)) {
+    const isAuxiliary = file => path.basename(file) === '.siphra.owner.json' || subtitleExtension.test(file);
+    if (detectedFinalPath && !isAuxiliary(detectedFinalPath) && isPathInsideDir(detectedFinalPath, stagingDir)) {
       try {
         if (fs.existsSync(detectedFinalPath)) {
           const st = fs.statSync(detectedFinalPath);
@@ -5635,7 +5943,7 @@ class MediaDownloadJob extends EventEmitter {
           walk(full);
           continue;
         }
-        if (!entry.isFile()) continue;
+        if (!entry.isFile() || isAuxiliary(entry.name)) continue;
         const lower = entry.name.toLowerCase();
         if (
           lower.endsWith('.part') ||
@@ -5688,11 +5996,11 @@ class MediaDownloadJob extends EventEmitter {
       allowPrivate: this._allowPrivateNetwork
     });
     const quickBin = getBinaryStatus();
-    const binStatus = (warmCachedPre || isYouTubePre) && quickBin.ffmpegReady
+    const binStatus = !this._selectLanguages && (warmCachedPre || isYouTubePre) && quickBin.ffmpegReady
       ? quickBin
       : await ensureBinaries({ autoInstall: true, installFfmpeg: true });
     if (this._paused || this._canceled) return;
-    if (!binStatus.ytDlpReady && !warmCachedPre && !isYouTubePre) {
+    if (!binStatus.ytDlpReady && (this._selectLanguages || (!warmCachedPre && !isYouTubePre))) {
       throw new Error('yt-dlp.exe bulunamadı veya indirilemedi.');
     }
 
@@ -5714,8 +6022,6 @@ class MediaDownloadJob extends EventEmitter {
     const stagingDir = this._createTaskStagingDir(target.dirPath);
     const stagingBaseName = sanitizeFilename(target.baseName || 'video', 140);
     const outTemplate = `${stagingBaseName}.%(ext)s`;
-    const effectiveRateBps = this._getEffectiveSpeedLimitBps();
-
     const args = [
       '--newline',
       '--no-playlist',
@@ -5739,14 +6045,6 @@ class MediaDownloadJob extends EventEmitter {
       '--print', 'after_move:VOLTDM_FILE:%(filepath)s',
       '-o', outTemplate
     ];
-
-    if (effectiveRateBps > 0) {
-      args.push('--limit-rate', String(Math.max(1024, Math.floor(effectiveRateBps))));
-    }
-
-    if (this._proxyUrl) {
-      args.push('--proxy', this._proxyUrl);
-    }
 
     if (binStatus.ffmpegReady && binStatus.ffmpegPath) {
       args.push('--ffmpeg-location', path.dirname(binStatus.ffmpegPath));
@@ -5801,10 +6099,22 @@ class MediaDownloadJob extends EventEmitter {
       args.push('-f', selector);
     }
 
+    if (this._selectLanguages) {
+      args.push('--ignore-config', '--progress-delta', '0.5');
+      appendLanguageArgs(args, this.task, binStatus.ffmpegReady);
+    }
     let detectedFinalPath = null;
     let stderrTail = '';
 
-    const runAttempt = (extraFlags = [], useHeaders = true) => new Promise((resolve, reject) => {
+    const runAttempt = async (extraFlags = [], useHeaders = true) => {
+      const relay = await this._openYtDlpRelay();
+      try {
+        await spawnAttempt([...extraFlags, '--proxy', relay.url], useHeaders);
+      } finally {
+        relay.close();
+      }
+    };
+    const spawnAttempt = (extraFlags, useHeaders) => new Promise((resolve, reject) => {
       if (this._paused || this._canceled) {
         return resolve();
       }
@@ -5821,11 +6131,13 @@ class MediaDownloadJob extends EventEmitter {
       }
       fullArgs.push(url);
       const spawnArgs = [...(binStatus.ytDlpPrefixArgs || []), ...fullArgs];
-      const proc = spawn(binStatus.ytDlpCmd, spawnArgs, {
+      const launch = this._selectLanguages ? execFile : spawn;
+      const proc = launch(binStatus.ytDlpCmd, spawnArgs, {
         shell: false,
+        maxBuffer: 32 * 1024 * 1024,
         windowsHide: true,
         cwd: stagingDir,
-        env: ytDlpSpawnEnv()
+        env: { ...ytDlpSpawnEnv(), NO_PROXY: '', no_proxy: '' }
       });
       this._proc = proc;
       activeYtDlpProcesses.add(proc);
@@ -5949,7 +6261,7 @@ class MediaDownloadJob extends EventEmitter {
     });
 
     try {
-      if (isYouTube || (warmCachedInfo && !warmCachedInfo.is_live)) {
+      if (!this._selectLanguages && (isYouTube || (warmCachedInfo && !warmCachedInfo.is_live))) {
         const directRes = await this._fallbackDirectStreamDownload(
           url,
           headers,
@@ -5968,6 +6280,7 @@ class MediaDownloadJob extends EventEmitter {
         try {
           await runAttempt([], true);
         } catch (firstErr) {
+          if (isDiskFull(firstErr)) throw normalizeDiskError(firstErr);
           if (this._paused || this._canceled) return;
           const hadBrowserHeaders = Boolean(
             this._tempCookieFile || headers.Cookie || headers['User-Agent'] || headers.Referer || headers.Origin
@@ -5979,13 +6292,14 @@ class MediaDownloadJob extends EventEmitter {
               activeErr = null;
             } catch (cleanErr) {
               if (this._paused || this._canceled) return;
+              if (isDiskFull(cleanErr)) throw normalizeDiskError(cleanErr);
               activeErr = cleanErr;
             }
           }
           if (activeErr) {
             const msg = String(activeErr?.message || '');
             const isTlsOrEdgeError = /INVALID_SESSION_ID|SSL:|TLS|CERTIFICATE_VERIFY_FAILED|ECONNRESET|EPROTO|Giving up after|timed out/i.test(msg);
-            if (!isTlsOrEdgeError) {
+            if (this._selectLanguages || !isTlsOrEdgeError) {
               throw activeErr;
             }
             const fallbackPath = await this._fallbackDirectStreamDownload(
@@ -6018,6 +6332,15 @@ class MediaDownloadJob extends EventEmitter {
 
       const finalDest = this._publishOutputSafely(stagedOutput, target, desiredDest);
       if (!finalDest) return;
+      if (this.task.subtitleLangs.length || this.task.embedSubtitles) {
+        for (const file of fs.readdirSync(stagingDir, { withFileTypes: true })) {
+          if (!file.isFile() || !file.name.startsWith(stagingBaseName + '.')) continue;
+          const suffix = file.name.slice(stagingBaseName.length);
+          if (!/^\.[\w-]+\.\w+$/.test(suffix) || !subtitleExtension.test(suffix)) continue;
+          const dest = path.join(target.dirPath, path.parse(finalDest).name + suffix);
+          this._publishOutputSafely(path.join(stagingDir, file.name), target, dest);
+        }
+      }
       target.savePath = finalDest;
       this.task.savePath = finalDest;
       this.task.filename = path.basename(finalDest);
@@ -6055,15 +6378,51 @@ class MediaDownloadJob extends EventEmitter {
 
   _expandMirrorUrls(rawUrl) {
     const candidates = [rawUrl];
+    const seen = new Set([rawUrl]);
     try {
       const parsed = new URL(rawUrl);
+      // Restrict mirror host rewriting strictly to YouTube's googlevideo.com CDN
+      if (!/(?:^|\.)googlevideo\.com$/i.test(parsed.hostname)) {
+        return candidates;
+      }
       const mnParam = parsed.searchParams.get('mn') || '';
-      const nodes = mnParam.split(',').map((s) => s.trim()).filter(Boolean);
+      const nodes = mnParam.split(',').map((s) => s.trim()).filter((s) => /^[a-z0-9-]+$/i.test(s));
+      const fvipRaw = (parsed.searchParams.get('fvip') || '').trim();
+      const fvip = /^\d{1,2}$/.test(fvipRaw) ? fvipRaw : null;
+      const rrMatch = parsed.hostname.match(/^rr(\d+)(---|\.)/i);
       if (nodes.length > 1 && parsed.hostname.includes(nodes[0])) {
         for (let i = 1; i < nodes.length; i += 1) {
-          const cloned = new URL(rawUrl);
-          cloned.hostname = parsed.hostname.replace(nodes[0], nodes[i]);
-          candidates.push(cloned.toString());
+          const targetNode = nodes[i];
+          if (rrMatch) {
+            const origRr = rrMatch[1];
+            const sep = rrMatch[2];
+            const vipOrder = [];
+            for (const v of [fvip, origRr, '1', '2', '3', '4', '5']) {
+              if (v && !vipOrder.includes(v)) vipOrder.push(v);
+              if (vipOrder.length >= 4) break;
+            }
+            for (const vip of vipOrder) {
+              const cloned = new URL(rawUrl);
+              cloned.hostname = parsed.hostname
+                .replace(/^rr\d+(---|\.)/i, `rr${vip}${sep}`)
+                .replace(nodes[0], targetNode);
+              if (!/(?:^|\.)googlevideo\.com$/i.test(cloned.hostname)) continue;
+              const href = cloned.toString();
+              if (!seen.has(href)) {
+                seen.add(href);
+                candidates.push(href);
+              }
+            }
+          } else {
+            const cloned = new URL(rawUrl);
+            cloned.hostname = parsed.hostname.replace(nodes[0], targetNode);
+            if (!/(?:^|\.)googlevideo\.com$/i.test(cloned.hostname)) continue;
+            const href = cloned.toString();
+            if (!seen.has(href)) {
+              seen.add(href);
+              candidates.push(href);
+            }
+          }
         }
       }
     } catch {
@@ -6462,7 +6821,9 @@ class MediaDownloadJob extends EventEmitter {
           reject(err);
         };
 
+        let gotResponse = false;
         const req = issueHttpRequest(parsed, reqUrl, reqOpts, proxyCfg, forceTls12, (res) => {
+          gotResponse = true;
           const status = res.statusCode || 0;
           if ([301, 302, 303, 307, 308].includes(status) && res.headers.location) {
             res.resume();
@@ -6531,6 +6892,7 @@ class MediaDownloadJob extends EventEmitter {
             writeChain = writeChain.then(async () => {
               if (settled || this._paused || this._canceled || fatalError || fallbackToSingle) {
                 try { req.destroy(); } catch {}
+                doneOk();
                 return;
               }
               const preAllowed = seg.endByte - seg.currentByte + 1;
@@ -6545,7 +6907,11 @@ class MediaDownloadJob extends EventEmitter {
               if (this._getEffectiveSpeedLimitBps() > 0) {
                 await this._throttleBytes(preSlice.length, ac.signal);
               }
-              if (settled || this._paused || this._canceled || fatalError || fallbackToSingle) return;
+              if (settled || this._paused || this._canceled || fatalError || fallbackToSingle) {
+                try { req.destroy(); } catch {}
+                doneOk();
+                return;
+              }
               // Re-check boundary AFTER async throttle and reserve byte span synchronously before fileHandle.write
               const maxAllowed = seg.endByte - seg.currentByte + 1;
               if (maxAllowed <= 0) {
@@ -6578,7 +6944,10 @@ class MediaDownloadJob extends EventEmitter {
               if (!settled && !res.destroyed) {
                 res.resume();
               }
-            }).catch(doneErr);
+            }).catch(err => {
+              doneErr(err);
+              req.destroy();
+            });
           });
 
           res.on('end', () => {
@@ -6592,6 +6961,20 @@ class MediaDownloadJob extends EventEmitter {
               }
             }, doneErr);
           });
+          res.on('close', () => {
+            if (settled) return;
+            writeChain.finally(() => {
+              if (settled) return;
+              if (seg.currentByte > seg.endByte) {
+                seg.status = 'completed';
+                return doneOk();
+              }
+              if (this._paused || this._canceled || fatalError || fallbackToSingle) {
+                return doneOk();
+              }
+              doneErr(new Error(`Parça bağlantısı erken kapandı (${seg.currentByte - seg.startByte}/${seg.endByte - seg.startByte + 1})`));
+            });
+          });
           res.on('error', failAfterPendingWrites);
           req.removeAllListeners('error');
           req.on('error', failAfterPendingWrites);
@@ -6601,7 +6984,16 @@ class MediaDownloadJob extends EventEmitter {
           try { req.destroy(new Error('Aborted')); } catch {}
         };
         ac.signal.addEventListener('abort', onAbort, { once: true });
-        req.on('close', () => ac.signal.removeEventListener('abort', onAbort));
+        req.on('close', () => {
+          ac.signal.removeEventListener('abort', onAbort);
+          if (!gotResponse && !settled) {
+            if (this._paused || this._canceled || fatalError || fallbackToSingle) {
+              doneOk();
+            } else {
+              doneErr(new Error(`İstek yanıt alınmadan kapandı (${parsed.hostname})`));
+            }
+          }
+        });
         req.on('timeout', () => req.destroy(new Error(`Timeout connecting to ${parsed.hostname}`)));
         req.on('error', (err) => {
           if (seg.currentByte > seg.endByte) return doneOk();
@@ -6629,6 +7021,17 @@ class MediaDownloadJob extends EventEmitter {
           } catch (err) {
             if (err && (err.isSsrfBlocked || err.isProxyError)) {
               fatalError = err;
+              return;
+            }
+            if (fatalError) return;
+            if (isDiskFull(err)) {
+              fatalError = normalizeDiskError(err);
+              for (const controller of this._abortControllers) controller.abort(fatalError);
+              return;
+            }
+            if (/^HTTP (?:401|403|404|410)\b/.test(String(err?.message || ''))) {
+              fatalError = err;
+              for (const controller of this._abortControllers) controller.abort(fatalError);
               return;
             }
             seg.retries += 1;
@@ -6659,6 +7062,7 @@ class MediaDownloadJob extends EventEmitter {
         unlinkFileWithRetry(tmpPath);
         return { ok: true, canceled: true, path: destPath };
       }
+      if (isDiskFull(fatalError)) throw fatalError;
       if (fallbackToSingle) {
         await fileHandle.close().catch(() => {});
         unlinkFileWithRetry(tmpPath);
@@ -6805,7 +7209,11 @@ class MediaDownloadJob extends EventEmitter {
               }
             }
           } catch (parErr) {
+            if (isDiskFull(parErr)) return finishErr(normalizeDiskError(parErr));
             if (parErr && (parErr.isSsrfBlocked || parErr.isProxyError)) {
+              return finishErr(parErr);
+            }
+            if (/^HTTP (?:401|403|404|410)\b/.test(String(parErr?.message || ''))) {
               return finishErr(parErr);
             }
             // Fall back cleanly to single-stream download below
@@ -7001,6 +7409,10 @@ class MediaDownloadJob extends EventEmitter {
               settled = true;
               this._abortControllers.delete(ac);
 
+              if (isDiskFull(err)) {
+                res.destroy();
+                err = normalizeDiskError(err);
+              }
               closeStreamAnd(() => {
                 if (this._paused) return resolve(destPath);
                 if (this._canceled) {
@@ -7498,83 +7910,85 @@ class MediaDownloadJob extends EventEmitter {
     const ssrfOpts = this._getSsrfOptions();
     const activeStageDir = stagingDir || this._createTaskStagingDir(target.dirPath);
     const stageBase = path.join(activeStageDir, sanitizeFilename(target.baseName || 'video', 140));
-    const effectiveRateBps = this._getEffectiveSpeedLimitBps();
-
     const extractStreamInfo = async (extraArgs = [], useCookies = true, includeEjsRemote = true) => {
       if (this._paused || this._canceled) return null;
       await awaitPendingYtDlpUpdate();
       if (this._paused || this._canceled) return null;
-      const jsonArgs = [
-        '--dump-single-json',
-        '--no-playlist',
-        '--no-warnings',
-        '--skip-download',
-        '--no-colors',
-        '--no-cache-dir',
-        '--socket-timeout', '8',
-        '--legacy-server-connect',
-        '--force-ipv4',
-        '--retries', '1',
-        '--extractor-retries', '1',
-        '--fragment-retries', '1',
-        '--js-runtimes', `node:${process.execPath}`,
-        ...(effectiveRateBps > 0 ? ['--limit-rate', String(Math.max(1024, Math.floor(effectiveRateBps)))] : []),
-        ...(this._proxyUrl ? ['--proxy', this._proxyUrl] : []),
-        ...(includeEjsRemote ? ['--remote-components', 'ejs:github'] : []),
-        ...extraArgs,
-        '-f', selector
-      ];
-      appendHeaderArgs(jsonArgs, useCookies ? headers : {}, useCookies ? this._tempCookieFile : null);
-      jsonArgs.push(url);
+      const relay = await this._openYtDlpRelay();
+      try {
+        const jsonArgs = [
+          '--dump-single-json',
+          '--no-playlist',
+          '--no-warnings',
+          '--skip-download',
+          '--no-colors',
+          '--no-cache-dir',
+          '--socket-timeout', '8',
+          '--legacy-server-connect',
+          '--force-ipv4',
+          '--retries', '1',
+          '--extractor-retries', '1',
+          '--fragment-retries', '1',
+          '--js-runtimes', `node:${process.execPath}`,
+          '--proxy', relay.url,
+          ...(includeEjsRemote ? ['--remote-components', 'ejs:github'] : []),
+          ...extraArgs,
+          '-f', selector
+        ];
+        appendHeaderArgs(jsonArgs, useCookies ? headers : {}, useCookies ? this._tempCookieFile : null);
+        jsonArgs.push(url);
 
-      const output = await new Promise((resolve, reject) => {
-        if (this._paused || this._canceled) return resolve('');
-        const spawnArgs = [...(binStatus.ytDlpPrefixArgs || []), ...jsonArgs];
-        const proc = spawn(binStatus.ytDlpCmd, spawnArgs, {
-          shell: false,
-          windowsHide: true,
-          env: ytDlpSpawnEnv()
-        });
-        this._proc = proc;
-        activeYtDlpProcesses.add(proc);
-        let stdout = '';
-        let stderr = '';
-        let settled = false;
-        const timer = setTimeout(() => {
-          if (settled) return;
-          settled = true;
-          killProcessTree(proc);
-          reject(new Error('yt-dlp akış çıkarımı zaman aşımına uğradı (25s).'));
-        }, 25000);
-        proc.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
-        proc.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
-        proc.on('error', (err) => {
-          clearTimeout(timer);
-          activeYtDlpProcesses.delete(proc);
-          if (this._proc === proc) this._proc = null;
-          if (settled) return;
-          settled = true;
-          reject(err);
-        });
-        proc.on('close', (code) => {
-          clearTimeout(timer);
-          activeYtDlpProcesses.delete(proc);
-          if (this._proc === proc) this._proc = null;
-          if (settled) return;
-          settled = true;
+        const output = await new Promise((resolve, reject) => {
           if (this._paused || this._canceled) return resolve('');
-          if (code !== 0) return reject(new Error(stderr.trim() || `yt-dlp JSON hata kodu: ${code}`));
-          resolve(stdout.trim());
+          const spawnArgs = [...(binStatus.ytDlpPrefixArgs || []), ...jsonArgs];
+          const proc = spawn(binStatus.ytDlpCmd, spawnArgs, {
+            shell: false,
+            windowsHide: true,
+            env: { ...ytDlpSpawnEnv(), NO_PROXY: '', no_proxy: '' }
+          });
+          this._proc = proc;
+          activeYtDlpProcesses.add(proc);
+          let stdout = '';
+          let stderr = '';
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            killProcessTree(proc);
+            reject(new Error('yt-dlp akış çıkarımı zaman aşımına uğradı (25s).'));
+          }, 25000);
+          proc.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+          proc.stderr.on('data', (d) => { stderr = (stderr + d.toString('utf8')).slice(-8192); });
+          proc.on('error', (err) => {
+            clearTimeout(timer);
+            activeYtDlpProcesses.delete(proc);
+            if (this._proc === proc) this._proc = null;
+            if (settled) return;
+            settled = true;
+            reject(err);
+          });
+          proc.on('close', (code) => {
+            clearTimeout(timer);
+            activeYtDlpProcesses.delete(proc);
+            if (this._proc === proc) this._proc = null;
+            if (settled) return;
+            settled = true;
+            if (this._paused || this._canceled) return resolve('');
+            if (code !== 0) return reject(new Error(stderr.trim() || `yt-dlp JSON hata kodu: ${code}`));
+            resolve(stdout.trim());
+          });
         });
-      });
 
-      if (this._paused || this._canceled || !output) return null;
-      const jsonLine = output.split(/\r?\n/).reverse().find((l) => l.trim().startsWith('{'));
-      if (!jsonLine) throw new Error('Doğrudan akış URL alınamadı.');
-      const parsed = JSON.parse(jsonLine);
-      await validateYtDlpExtractedUrls(parsed, ssrfOpts);
-      setCachedYtInfo(url, cookiesCount, parsed, this._proxyUrl, { headers, allowPrivate: this._allowPrivateNetwork });
-      return parsed;
+        if (this._paused || this._canceled || !output) return null;
+        const jsonLine = output.split(/\r?\n/).reverse().find((l) => l.trim().startsWith('{'));
+        if (!jsonLine) throw new Error('Doğrudan akış URL alınamadı.');
+        const parsed = JSON.parse(jsonLine);
+        await validateYtDlpExtractedUrls(parsed, ssrfOpts);
+        setCachedYtInfo(url, cookiesCount, parsed, this._proxyUrl, { headers, allowPrivate: this._allowPrivateNetwork });
+        return parsed;
+      } finally {
+        relay.close();
+      }
     };
 
     const pageOrigin = getNormalizedOrigin(url);
@@ -7623,8 +8037,14 @@ class MediaDownloadJob extends EventEmitter {
         } catch (err) {
           if (err && (err.isSsrfBlocked || err.isProxyError)) throw err;
           lastErr = err;
-          if (/^HTTP \d+/.test(String(err?.message || ''))) {
+          const errMsg = String(err?.message || '');
+          if (/^HTTP \d+/.test(errMsg)) {
             httpErr = err;
+            // 401/403/404/410 means the signed/tokenized stream URL itself is rejected or expired;
+            // trying other mirror hosts (or a dead local GGC edge) with the same URL will not fix it.
+            if (/^HTTP (?:401|403|404|410)\b/.test(errMsg)) {
+              break;
+            }
           }
         }
       }
@@ -7790,6 +8210,7 @@ class MediaDownloadJob extends EventEmitter {
           try {
             return await runWithInfo(fastInfo, cachedFormats);
           } catch (cacheErr) {
+            if (isDiskFull(cacheErr)) throw normalizeDiskError(cacheErr);
             if (this._paused || this._canceled) return null;
             if (cacheErr && (cacheErr.isSsrfBlocked || cacheErr.isProxyError || cacheErr.isSponsorBlockError || cacheErr.isFatalMediaError)) {
               throw cacheErr;
@@ -7804,8 +8225,9 @@ class MediaDownloadJob extends EventEmitter {
 
     const profiles = isYouTube
       ? [
-          { extraArgs: ['--extractor-args', 'youtube:player_client=web_embedded,android_vr'], useCookies: false, includeEjsRemote: false },
-          { extraArgs: [], useCookies: true, includeEjsRemote: true }
+          { extraArgs: [], useCookies: true, includeEjsRemote: false },
+          { extraArgs: [], useCookies: false, includeEjsRemote: true },
+          { extraArgs: ['--extractor-args', 'youtube:player_client=web_embedded,android_vr'], useCookies: false, includeEjsRemote: false }
         ]
       : [
           { extraArgs: [], useCookies: true, includeEjsRemote: true },
@@ -7819,6 +8241,7 @@ class MediaDownloadJob extends EventEmitter {
         const info = await extractStreamInfo(profile.extraArgs, profile.useCookies, profile.includeEjsRemote);
         return await runWithInfo(info);
       } catch (err) {
+        if (isDiskFull(err)) throw normalizeDiskError(err);
         if (err && (err.isSsrfBlocked || err.isProxyError || err.isSponsorBlockError || err.isFatalMediaError)) {
           throw err;
         }
@@ -7836,6 +8259,11 @@ function startMediaDownload(task, callbacks = {}) {
 }
 
 module.exports = {
+  probePlaylist,
+  normalizeMediaLanguages,
+  appendLanguageArgs,
+  compareYtdlpVersions,
+  checkYtdlpUpdate,
   isMediaSiteOrStream,
   getBinaryStatus,
   ensureBinaries,

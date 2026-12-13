@@ -3,25 +3,6 @@
   'use strict';
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let current;
-  let library;
-
-  function loadThree() {
-    if (window.THREE) return Promise.resolve(window.THREE);
-    if (!navigator.onLine || !window.WebGLRenderingContext) return Promise.resolve(null);
-    if (!library) library = new Promise(resolve => {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';
-      script.integrity = 'sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O';
-      script.crossOrigin = 'anonymous';
-      script.referrerPolicy = 'no-referrer';
-      script.onload = script.onerror = () => {
-        script.remove();
-        resolve(window.THREE);
-      };
-      document.head.append(script);
-    });
-    return library;
-  }
 
   const colors = ['#25303B', '#8FD3E8', '#ECEEF3', '#54889C'];
 
@@ -42,56 +23,6 @@
       },
       draw() {},
       dispose() { canvas.remove(); }
-    };
-  }
-
-  function threeSurface(T) {
-    const canvas = document.createElement('canvas');
-    const renderer = new T.WebGLRenderer({ canvas, alpha: true, powerPreference: 'low-power', depth: false });
-    const scene = new T.Scene();
-    const camera = new T.OrthographicCamera(0, 1, 1, 0, 0.1, 2);
-    camera.position.z = 1;
-    // Three line segments per lane plus the transfer path and its pulse.
-    const geometry = new T.BufferGeometry();
-    const positions = new T.BufferAttribute(new Float32Array(64 * 6), 3);
-    const inks = new T.BufferAttribute(new Float32Array(64 * 6), 3);
-    geometry.setAttribute('position', positions);
-    geometry.setAttribute('color', inks);
-    const palette = colors.map(c => new T.Color(c));
-    const material = new T.LineBasicMaterial({ vertexColors: true });
-    const lines = new T.LineSegments(geometry, material);
-    lines.frustumCulled = false;
-    scene.add(lines);
-    let n = 0;
-    return {
-      canvas,
-      size(w, h) {
-        renderer.setSize(w, h, false);
-        camera.right = w;
-        camera.bottom = h;
-        camera.top = 0;
-        camera.updateProjectionMatrix();
-      },
-      begin() { n = 0; },
-      line(x, y, endX, endY, color) {
-        positions.setXYZ(n, x, y, 0);
-        positions.setXYZ(n + 1, endX, endY, 0);
-        const ink = palette[color];
-        inks.setXYZ(n++, ink.r, ink.g, ink.b);
-        inks.setXYZ(n++, ink.r, ink.g, ink.b);
-      },
-      draw() {
-        geometry.setDrawRange(0, n);
-        positions.needsUpdate = inks.needsUpdate = true;
-        renderer.render(scene, camera);
-      },
-      dispose() {
-        geometry.dispose();
-        material.dispose();
-        renderer.dispose();
-        renderer.forceContextLoss();
-        canvas.remove();
-      }
     };
   }
 
@@ -178,22 +109,6 @@
       resize();
       if (!demo && !motion.matches) play(true);
       else if (phase < 0.42) play(false, update);
-      if (motion.matches) return;
-      const fallback = surface;
-      loadThree().then(T => {
-        if (!T || surface !== fallback || document.hidden || !visible) return;
-        let gpu;
-        try {
-          gpu = threeSurface(T);
-          surface = gpu;
-          resize();
-          fallback.canvas.replaceWith(gpu.canvas);
-        } catch {
-          gpu?.dispose();
-          surface = fallback;
-          resize();
-        }
-      });
     }
 
     const observer = new IntersectionObserver(([entry]) => {

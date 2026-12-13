@@ -87,6 +87,35 @@ runStep('C# Release build succeeds for Siphra.Desktop.csproj (0 errors)', () => 
   });
 });
 
+// An already labeled build can be executable but read-only for ACL changes.
+// Require the exact Medium / No-Write-Up label before accepting a failed write.
+function ensureMediumIntegrity(file) {
+  try {
+    execFileSync('icacls.exe', [file, '/setintegritylevel', 'Medium'], { stdio: 'pipe' });
+  } catch (error) {
+    if (error.status !== 5 && error.status !== 1) throw error;
+    const label = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+public static class FileLabel {
+  [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  public static extern bool GetFileSecurity(string path, uint info, byte[] data, uint size, out uint needed);
+  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)]
+  public static extern bool ConvertSecurityDescriptorToStringSecurityDescriptor(byte[] data, uint rev, uint info, out string result, out uint len);
+}
+'@
+$bytes = New-Object byte[] 65536
+$needed = 0
+if (![FileLabel]::GetFileSecurity($env:SIPHRA_TEST_FILE, 16, $bytes, $bytes.Length, [ref]$needed)) { throw 'Cannot read file integrity label' }
+$sddl = ''
+if (![FileLabel]::ConvertSecurityDescriptorToStringSecurityDescriptor($bytes, 1, 16, [ref]$sddl, [ref]$needed)) { throw 'Cannot decode file integrity label' }
+$sddl
+`], { encoding: 'utf8', env: { ...process.env, SIPHRA_TEST_FILE: file } });
+    assert.match(label.trim(), /^S:[A-Z]*\(ML;;NW;;;ME\)$/, file);
+  }
+}
+
 runStep('C# Siphra.Desktop.Tests builds and passes all runtime/security assertions', () => {
   execFileSync('dotnet', ['build', TESTS_CSPROJ, '-c', 'Release', '--no-restore'], {
     cwd: PROJ_ROOT,
@@ -94,8 +123,8 @@ runStep('C# Siphra.Desktop.Tests builds and passes all runtime/security assertio
     encoding: 'utf8'
   });
   const testsDll = TESTS_EXE.replace(/\.exe$/i, '.dll');
-  execFileSync('icacls.exe', [TESTS_EXE, '/setintegritylevel', 'Medium'], { stdio: 'pipe' });
-  execFileSync('icacls.exe', [testsDll, '/setintegritylevel', 'Medium'], { stdio: 'pipe' });
+  ensureMediumIntegrity(TESTS_EXE);
+  ensureMediumIntegrity(testsDll);
 
   const out = execFileSync(TESTS_EXE, [], {
     cwd: PROJ_ROOT,
