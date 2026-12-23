@@ -12,7 +12,8 @@ const {
   detectCategory,
   resolveTargetPath,
   splitFilenameAndExt,
-  sanitizeFilename
+  sanitizeFilename,
+  sanitizeCustomRuleFolder
 } = require('./categorizer');
 
 const { normalizeDomainRules: validateRules } = require('../ui/domainRules');
@@ -264,9 +265,9 @@ function normalizeCustomCategoryRules(rawRules) {
       ? rawExt.map((x) => String(x || '').trim().toLowerCase().replace(/^\.+/, '')).filter(Boolean).join(', ')
       : String(rawExt || '').trim().slice(0, 256);
     const category = String(r.category || r.categoryId || r.folder || r.targetFolder || r.targetCategory || '').trim().slice(0, 64);
-    const folder = String(r.folder || r.targetFolder || category).trim().slice(0, 64);
+    const folder = sanitizeCustomRuleFolder(r.folder || r.targetFolder || category);
+    if (!folder) continue;
     const tag = String(r.tag || r.label || '').trim().slice(0, 64);
-    if (!category && !folder) continue;
     if (!domainPattern && !extensionPattern) continue;
     out.push({
       id: typeof r.id === 'string' && r.id.trim() ? r.id.trim().slice(0, 64) : `rule_${i + 1}`,
@@ -274,7 +275,7 @@ function normalizeCustomCategoryRules(rawRules) {
       domainPattern,
       extensionPattern,
       category: category || folder,
-      folder: folder || category,
+      folder,
       tag
     });
   }
@@ -428,6 +429,7 @@ function buildDefaultSettings() {
     defaultMediaQuality: 'best',
     defaultSponsorBlock: false,
     autoCapture: true,
+    confirmBeforeDownload: true,
     autoStartQueued: true,
     autoPairExtensions: true,
     allowedExtensionOrigins: [],
@@ -1079,6 +1081,7 @@ class DownloadStore extends EventEmitter {
         userAgent: typeof loadedSettings.userAgent === 'string' ? loadedSettings.userAgent.trim().slice(0, 512) : '',
         defaultMediaQuality: loadedQuality,
         defaultSponsorBlock: Boolean(loadedSettings.defaultSponsorBlock),
+        confirmBeforeDownload: loadedSettings.confirmBeforeDownload !== false,
         autoCapture: loadedSettings.autoCapture !== undefined ? Boolean(loadedSettings.autoCapture) : defaults.autoCapture,
         autoStartQueued: loadedSettings.autoStartQueued !== undefined ? Boolean(loadedSettings.autoStartQueued) : defaults.autoStartQueued,
         autoPairExtensions: loadedSettings.autoPairExtensions !== undefined ? Boolean(loadedSettings.autoPairExtensions) : defaults.autoPairExtensions,
@@ -1162,8 +1165,14 @@ class DownloadStore extends EventEmitter {
     let recoveredCrash = false;
     for (const item of list) {
       if (!item || !item.id) continue;
+      const rawUpdatedAt = toFiniteNumber(item.updatedAt);
       const task = this._normalizeTaskRecord(item);
       if (ACTIVE_STATUSES.has(task.status)) {
+        if (Number.isFinite(task.activeStartedAt) && task.activeStartedAt > 0) {
+          const refTs = rawUpdatedAt !== null && rawUpdatedAt > 0 ? rawUpdatedAt : task.activeStartedAt;
+          task.elapsedMs = Math.max(0, Number(task.elapsedMs || 0)) + Math.max(0, refTs - task.activeStartedAt);
+        }
+        task.activeStartedAt = null;
         task.status = 'paused';
         task.statusText = 'Duraklatıldı (Oturum kurtarma)';
         task.speedBps = 0;
@@ -1358,6 +1367,10 @@ class DownloadStore extends EventEmitter {
 
     const maxConn = Math.max(1, Number(this.settings.maxConnectionsPerTask) || 16);
     const defaultConn = Math.min(maxConn, Math.max(1, Number(this.settings.defaultConnections) || 8));
+    const startedAt = toFiniteNumber(raw.startedAt);
+    const activeStartedAt = toFiniteNumber(raw.activeStartedAt);
+    const rawElapsed = toFiniteNumber(raw.elapsedMs);
+    const rawDur = toFiniteNumber(raw.durationMs);
     const rawConn = toFiniteNumber(raw.connections);
     const clampedConn = rawConn !== null
       ? Math.max(1, Math.min(maxConn, Math.round(rawConn)))
@@ -1476,6 +1489,10 @@ class DownloadStore extends EventEmitter {
       errorCode: raw.errorCode || null,
       createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
       updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+      startedAt: startedAt > 0 ? startedAt : null,
+      activeStartedAt: activeStartedAt > 0 ? activeStartedAt : null,
+      elapsedMs: rawElapsed !== null && rawElapsed >= 0 ? rawElapsed : 0,
+      durationMs: rawDur !== null && rawDur >= 0 ? rawDur : null,
       completedAt: raw.completedAt || null
     };
 
@@ -1603,6 +1620,7 @@ class DownloadStore extends EventEmitter {
   getPublicSettings() {
     this._ensureInit();
     const copy = this.getSettings();
+    copy.confirmBeforeDownload = copy.confirmBeforeDownload !== false;
     delete copy.apiToken;
     delete copy.extensionToken;
     if (typeof copy.proxyUrl === 'string') {
@@ -1687,6 +1705,9 @@ class DownloadStore extends EventEmitter {
     }
     if (typeof patch.defaultSponsorBlock === 'boolean') {
       next.defaultSponsorBlock = patch.defaultSponsorBlock;
+    }
+    if (typeof patch.confirmBeforeDownload === 'boolean') {
+      next.confirmBeforeDownload = patch.confirmBeforeDownload;
     }
     if (typeof patch.autoCapture === 'boolean') {
       next.autoCapture = patch.autoCapture;
@@ -2197,16 +2218,28 @@ class DownloadStore extends EventEmitter {
       }
     }
 
+    const now = Date.now();
     const updated = {
       ...existing,
       ...nextPatch,
       peakSpeedBps: Math.max(existing.peakSpeedBps || 0, positiveMetric(nextPatch.speedBps),
         positiveMetric(nextPatch.peakSpeedBps)),
       id: existing.id,
-      updatedAt: Date.now()
+      updatedAt: now
     };
 
     const statusChanged = Boolean(nextPatch.status && nextPatch.status !== prevStatus);
+    const wasActive = ACTIVE_STATUSES.has(prevStatus);
+    const isNowActive = ACTIVE_STATUSES.has(updated.status);
+    if (!wasActive && isNowActive) {
+      if (!(Number.isFinite(updated.startedAt) && updated.startedAt > 0)) updated.startedAt = now;
+      if (nextPatch.activeStartedAt === undefined) updated.activeStartedAt = now;
+    } else if (wasActive && !isNowActive) {
+      if (nextPatch.elapsedMs === undefined && Number.isFinite(existing.activeStartedAt) && existing.activeStartedAt > 0) {
+        updated.elapsedMs = Math.max(0, Number(existing.elapsedMs || 0)) + Math.max(0, now - existing.activeStartedAt);
+      }
+      updated.activeStartedAt = null;
+    }
     if (statusChanged && updated.status !== 'failed') updated.errorCode = null;
     if ('checksumSha256' in nextPatch && !('sha256' in nextPatch)) {
       updated.sha256 = nextPatch.checksumSha256 || null;
@@ -2214,9 +2247,17 @@ class DownloadStore extends EventEmitter {
       updated.checksumSha256 = nextPatch.sha256 || null;
     }
     if (statusChanged && updated.status === 'completed') {
-      if (!updated.completedAt) updated.completedAt = Date.now();
+      if (!updated.completedAt) updated.completedAt = now;
+      if (nextPatch.durationMs === undefined) {
+        updated.durationMs = Number.isFinite(updated.elapsedMs) && updated.elapsedMs > 0
+          ? updated.elapsedMs
+          : Math.max(0, updated.completedAt - (updated.startedAt || updated.createdAt || updated.completedAt));
+      }
+      if (!updated.elapsedMs && Number.isFinite(updated.durationMs) && updated.durationMs >= 0) {
+        updated.elapsedMs = updated.durationMs;
+      }
       if (
-        ACTIVE_STATUSES.has(prevStatus) &&
+        wasActive &&
         nextPatch.fileCreatedByTask === undefined &&
         (Number(updated.downloadedBytes) > 0 || Number(updated.bytesWritten) > 0)
       ) {
@@ -2360,7 +2401,8 @@ class DownloadStore extends EventEmitter {
       options.requireValidatorMatch !== false &&
       !options.verifiedOverlap &&
       existing.downloadedBytes > 0 &&
-      ((existing.etag && !nextEtag) || (existing.lastModified && !nextLastMod) || (!nextEtag && !nextLastMod))
+      !(existing.etag && nextEtag === existing.etag && !/^W\//i.test(nextEtag)) &&
+      !(!existing.etag && !nextEtag && existing.lastModified && existing.lastModified === nextLastMod)
     ) {
       objectChanged = true;
     }
@@ -2390,6 +2432,8 @@ class DownloadStore extends EventEmitter {
       patch.etaSeconds = null;
       patch.workStealCount = 0;
       patch.segments = [];
+      patch.sha256 = patch.checksumSha256 = patch.fileIdentity = null;
+      patch.fileCreatedByTask = false;
       patch.etag = nextEtag ?? null;
       patch.lastModified = nextLastMod ?? null;
       patch.totalBytes = nextTotal;

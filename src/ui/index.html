@@ -349,12 +349,15 @@
               <label for="quick-speed-limit" data-i18n="sidebar.limitLabel">Limit</label>
               <select id="quick-speed-limit" class="mini-select" title="Küresel İndirme Hız Limiti" data-i18n-title="sidebar.limitTitle">
                 <option value="0" data-i18n="sidebar.unlimited">Limitsiz</option>
-                <option value="1048576">1 MB/s</option>
                 <option value="5242880">5 MB/s</option>
-                <option value="10485760">10 MB/s</option>
-                <option value="26214400">25 MB/s</option>
-                <option value="52428800">50 MB/s</option>
+                <option value="2097152">2 MB/s</option>
+                <option value="512000">500 KB/s</option>
+                <option value="custom" data-i18n="sidebar.customLimit">Özel (KB/s)...</option>
               </select>
+            </div>
+            <div class="speedo-custom-row hidden" id="quick-speed-custom-wrap">
+              <input id="quick-speed-custom-input" class="mini-input" type="number" min="1" step="64" placeholder="KB/s" data-i18n-placeholder="sidebar.customLimitPlaceholder" />
+              <button type="button" id="btn-apply-custom-speed" class="btn btn-xs btn-secondary" data-i18n="sidebar.applyLimit">Uygula</button>
             </div>
           </div>
 
@@ -435,7 +438,7 @@
                   <span class="th-sort-btn"><span class="th-label" data-i18n="table.speed">Hız</span><span class="sort-indicator" aria-hidden="true"></span></span>
                 </th>
                 <th class="col-eta is-sortable" data-sort-key="eta" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
-                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.eta">Kalan Süre</span><span class="sort-indicator" aria-hidden="true"></span></span>
+                  <span class="th-sort-btn"><span class="th-label" data-i18n="table.eta">Süre</span><span class="sort-indicator" aria-hidden="true"></span></span>
                 </th>
                 <th class="col-cat is-sortable" data-sort-key="category" tabindex="0" role="columnheader" aria-sort="none" data-i18n-title="table.sortHint" title="Sıralamak için tıkla">
                   <span class="th-sort-btn"><span class="th-label" data-i18n="table.category">Kategori</span><span class="sort-indicator" aria-hidden="true"></span></span>
@@ -574,11 +577,11 @@
                   <span class="stat-value tabular" id="drawer-bytes">0 B / 0 B</span>
                 </div>
                 <div class="stat-box">
-                  <span class="stat-label" data-i18n="drawer.liveSpeed">Anlık Hız</span>
+                  <span class="stat-label" id="drawer-speed-label" data-i18n="drawer.liveSpeed">Anlık Hız</span>
                   <span class="stat-value tabular text-blue" id="drawer-speed">0 B/s</span>
                 </div>
                 <div class="stat-box">
-                  <span class="stat-label" data-i18n="drawer.eta">Kalan Süre</span>
+                  <span class="stat-label" id="drawer-eta-label" data-i18n="drawer.eta">Kalan Süre</span>
                   <span class="stat-value tabular" id="drawer-eta">-</span>
                 </div>
                 <div class="stat-box">
@@ -761,9 +764,11 @@
           <div class="modal-footer">
             <select id="playlist-quality" data-i18n-aria="addModal.qualityLabel">
               <option value="best" data-i18n="playlist.best">En iyi</option>
+              <option value="2160p" data-i18n="playlist.4k">4K / 2160p</option>
               <option value="1080p">1080p</option>
               <option value="720p">720p</option>
               <option value="audio-mp3" data-i18n="playlist.mp3">Yalnızca ses (MP3)</option>
+              <option value="audio-m4a" data-i18n="playlist.m4a">Yalnızca ses (M4A)</option>
             </select>
             <button type="button" id="playlist-queue" class="btn btn-primary-solid"></button>
           </div>
@@ -1198,6 +1203,12 @@
             <div class="form-group">
               <label for="set-speed-limit" data-i18n="settings.speedLimitLabel">Küresel Hız Limiti (KB/s, 0 = Limitsiz)</label>
               <input id="set-speed-limit" type="number" min="0" step="128" value="0" />
+              <div class="speed-preset-chips" id="set-speed-presets">
+                <button type="button" class="btn btn-xs btn-ghost speed-preset-chip" data-speed-preset-kbps="0" data-i18n="settings.speedPresetUnlimited">Limitsiz</button>
+                <button type="button" class="btn btn-xs btn-ghost speed-preset-chip" data-speed-preset-kbps="5120">5 MB/s</button>
+                <button type="button" class="btn btn-xs btn-ghost speed-preset-chip" data-speed-preset-kbps="2048">2 MB/s</button>
+                <button type="button" class="btn btn-xs btn-ghost speed-preset-chip" data-speed-preset-kbps="500">500 KB/s</button>
+              </div>
             </div>
           </div>
 
@@ -1490,6 +1501,14 @@
             </label>
           </div>
 
+          <div class="toggle-card mt-sm">
+            <strong id="confirmBeforeDownloadLabel" data-i18n="settings.confirmBeforeDownload">İndirme öncesi onay penceresi göster (IDM tarzı)</strong>
+            <label class="switch">
+              <input type="checkbox" id="settingConfirmBeforeDownload" aria-labelledby="confirmBeforeDownloadLabel" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
           <div class="bridge-test-bar mt-sm">
             <div>
               <strong data-i18n="settings.bridgeStatusLabel">Yerel Köprü Durumu:</strong>
@@ -1541,6 +1560,12 @@
             <p id="app-update-status" class="muted" role="status"></p>
             <a id="app-release-link" target="_blank" rel="noopener noreferrer" data-i18n="settings.appRelease" hidden>GitHub’da sürümü gör</a>
           </div>
+          <div class="engine-info-card mt-sm">
+            <h4 data-i18n="settings.diagnosticsTitle">Tanılama Raporu</h4>
+            <p class="muted" data-i18n="settings.diagnosticsDesc">İşletim sistemi, motor sürümleri, RAM kullanımı ve son günlükleri token, çerez, proxy parolası ve kullanıcı yollarını temizleyerek JSON olarak dışa aktarır.</p>
+            <button type="button" id="btn-export-diagnostics" class="btn btn-sm btn-secondary mt-sm" data-i18n="settings.exportDiagnosticsBtn">Tanılama Raporu Dışa Aktar</button>
+            <p id="diagnostics-export-status" class="muted" role="status"></p>
+          </div>
           <div class="media-engine-status-grid mt-sm">
             <div class="engine-info-card">
               <h4 data-i18n="settings.ytdlpTitle">yt-dlp Video Motoru</h4>
@@ -1558,7 +1583,7 @@
 
           <div id="about-siphra-strip" class="about-strip mt-sm">
             <div>
-              <strong>Siphra v0.1.2-alpha · Alpha</strong>
+              <strong>Siphra v0.2.0-beta · Beta</strong>
               <span class="muted" style="margin-left:8px;">MIT License · Node.js + WebView2 + yt-dlp + FFmpeg</span>
             </div>
             <button type="button" hidden id="btn-replay-onboarding" data-i18n="topbar.onboarding">Kurulum Turu</button>
@@ -1572,9 +1597,47 @@
       <div class="modal-footer modal-footer-bar">
         <button type="button" class="btn btn-ghost modal-close" data-close="modal-settings" data-i18n="common.close">Kapat</button>
         <div class="settings-footer-right">
-          <span id="settings-version-pill" class="settings-version-pill tabular">Siphra v0.1.2-alpha</span>
+          <span id="settings-version-pill" class="settings-version-pill tabular">Siphra v0.2.0-beta</span>
           <button type="button" id="btn-save-settings" class="btn btn-primary-solid" data-i18n="settings.saveBtn">Ayarları Kaydet</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Browser download confirmation -->
+  <div id="confirmDownloadModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmDownloadTitle">
+    <div class="modal modal-md">
+      <header class="modal-header">
+        <div class="modal-title-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/>
+          </svg>
+          <h2 id="confirmDownloadTitle" data-i18n="downloadInfo.title">Dosya İndirme Bilgisi</h2>
+        </div>
+        <span class="download-info-pill hidden" id="confirmDownloadCount" aria-live="polite"></span>
+      </header>
+      <div class="modal-body">
+        <div class="download-info-source">
+          <span id="confirmDownloadUrl" dir="ltr"></span>
+          <span id="confirmDownloadSize" class="download-info-pill"></span>
+        </div>
+        <div class="form-group">
+          <label for="confirmDownloadFilename" data-i18n="addModal.filenameLabel">Dosya Adı</label>
+          <input id="confirmDownloadFilename" type="text" spellcheck="false" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="confirmDownloadCategory" data-i18n="batchModal.categoryLabel">Kategori</label>
+          <select id="confirmDownloadCategory"></select>
+        </div>
+        <div class="form-group">
+          <label for="confirmDownloadSaveDir" data-i18n="downloadInfo.folder">Kayıt Klasörü</label>
+          <input id="confirmDownloadSaveDir" type="text" spellcheck="false" autocomplete="off" />
+        </div>
+        <footer class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="confirmDownloadCancel" data-i18n="common.cancel">İptal</button>
+          <button type="button" class="btn btn-secondary" id="confirmDownloadLater" data-i18n="downloadInfo.later">Daha Sonra İndir</button>
+          <button type="button" class="btn btn-primary" id="confirmDownloadStart" data-i18n="downloadInfo.start">İndirmeyi Başlat</button>
+        </footer>
       </div>
     </div>
   </div>
@@ -1831,7 +1894,7 @@
         <div class="ob-brand-lockup">
           <svg class="brand-svg" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path stroke="#ECEEF3" d="M4 6.5l8 5.5 8-5.5"/><path stroke="#8FD3E8" d="M4 12.5l8 5.5 8-5.5"/></svg>
           <span class="ob-wordmark">SIPHRA</span>
-          <span class="ob-build-tag tabular">v0.1.2-alpha · Alpha</span>
+          <span class="ob-build-tag tabular">v0.2.0-beta · Beta</span>
         </div>
 
         <nav class="ob-step-tabs" id="ob-stepper" role="tablist" aria-label="Kurulum Adımları">
@@ -2150,6 +2213,7 @@
 
   <script src="/siphra-stream-3d.js"></script>
   <script src="/domainRules.js"></script>
+  <script src="/ruleFolder.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

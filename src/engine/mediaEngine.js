@@ -228,6 +228,21 @@ function getGlobalSpeedLimit() {
   return _globalMediaBucket.getRate();
 }
 
+function formatYtDlpLimitRate(bps) {
+  const num = Number(bps);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const clean = Math.floor(num);
+  if (clean <= 0) return null;
+  if (clean % (1024 * 1024) === 0) return `${clean / (1024 * 1024)}M`;
+  if (clean % 1024 === 0) return `${clean / 1024}K`;
+  return String(clean);
+}
+
+function buildYtDlpRateLimitArgs(bps) {
+  const formatted = formatYtDlpLimitRate(bps);
+  return formatted ? ['--limit-rate', formatted] : [];
+}
+
 function setGlobalBucket(bucket) {
   if (bucket && typeof bucket.acquire === 'function' && typeof bucket.getRate === 'function') {
     _globalMediaBucket = bucket;
@@ -4347,7 +4362,7 @@ async function probePlaylist(url, options = {}) {
       '--dump-single-json', '--playlist-end', '100', '--skip-download', '--no-cache-dir',
       '--proxy', relay.url, '--', target];
     const result = await runner(bin.ytDlpCmd, args, {
-      shell: false, windowsHide: true, timeout: 20000, maxBuffer: 16 * 1024 * 1024,
+      shell: false, windowsHide: true, signal: options.signal, timeout: 20000, maxBuffer: 16 * 1024 * 1024,
       env: ytDlpSpawnEnv({ NO_PROXY: '' })
     });
     const raw = result.stdout ?? result;
@@ -4376,7 +4391,7 @@ async function probePlaylist(url, options = {}) {
     }));
     const safeEntries = entries.filter(Boolean);
     return { ok: true, title: String(data.title || ''), uploader: String(data.uploader || data.channel || ''),
-      count: safeEntries.length, entries: safeEntries };
+      count: safeEntries.length, limitReached: data.entries.length >= 100, entries: safeEntries };
   } catch (err) {
     // execFile errors can include the entire command and proxy credentials.
     throw Object.assign(new Error('Playlist probe failed'), { statusCode: err.killed ? 504 : 502 });
@@ -4393,6 +4408,32 @@ function normalizeMediaLanguages({ subtitleLangs = [], embedSubtitles = false, a
     throw Object.assign(new Error('Invalid media language options'), { statusCode: 400 });
   }
   return { subtitleLangs: [...new Set(subtitleLangs)].slice(0, 5), embedSubtitles, audioLang };
+}
+
+function audioTagArgs(target, ffmpegReady, cover = true) {
+  if (!target.audioOnly || !ffmpegReady || !['mp3', 'm4a'].includes(target.ext)) return [];
+  const args = ['--embed-metadata'];
+  if (cover) args.push('--embed-thumbnail', '--convert-thumbnails', 'jpg');
+  return args;
+}
+
+function audioMetadataArgs(task, info = {}) {
+  const args = [];
+  for (const key of ['title', 'artist', 'album']) {
+    const value = info[key] || task.mediaInfo?.[key] || task[key];
+    if (typeof value !== 'string') continue;
+    const text = value.replace(/\0/g, '').trim().slice(0, 1024);
+    if (text) args.push('-metadata', key + '=' + text);
+  }
+  return args;
+}
+
+function isCoverFailure(error, processor) {
+  if (isDiskFull(error)) return false;
+  const message = String(error.message || '').split(/\r?\n/).filter(Boolean);
+  const failure = message.filter(line => /^ERROR:/i.test(line)).pop() || message.at(-1) || '';
+  return /thumbnail|cover art|attached pic|\bAPIC\b|\bcovr\b|\.webp\b/i.test(failure) ||
+    /thumbnail/i.test(processor);
 }
 
 function appendLanguageArgs(args, options, ffmpegReady) {
@@ -4833,6 +4874,8 @@ class MediaDownloadJob extends EventEmitter {
             this._emitStatus('failed', { error: err.message, errorCode: err.code || null, statusText: 'Hata' });
           })
           .finally(() => {
+            this._abortControllers.clear();
+            this._runAbortController = null;
             _activeMediaJobs.delete(this);
             this._activeRunPromise = null;
             resolve();
@@ -5017,7 +5060,7 @@ class MediaDownloadJob extends EventEmitter {
     );
     const targetExt = this.task.quality === 'audio-mp3' || this.task.formatId === 'audio-mp3'
       ? 'mp3'
-      : (this.task.quality === 'audio-m4a' || this.task.formatId === 'audio-m4a' ? 'm4a' : 'mp4');
+      : (this.task.quality === 'audio-m4a' || this.task.formatId === 'audio-m4a' ? 'm4a' : audioOnly ? 'mp3' : 'mp4');
     const clipTag = this._getClipTag();
 
     if (this.task.savePath) {
@@ -5861,7 +5904,8 @@ class MediaDownloadJob extends EventEmitter {
         fs.writeFileSync(clipConcatPath, partClips.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'), 'utf8');
         await this._runFfmpegAsync(
           binStatus.ffmpegPath,
-          ['-y', '-f', 'concat', '-safe', '0', '-i', clipConcatPath, '-c', 'copy', stagedFinalOut],
+          ['-y', '-f', 'concat', '-safe', '0', '-i', clipConcatPath, '-c', 'copy',
+            ...(target.audioOnly ? audioMetadataArgs(this.task) : []), stagedFinalOut],
           180000
         );
       } else {
@@ -5876,6 +5920,7 @@ class MediaDownloadJob extends EventEmitter {
           ffArgs.push('-to', String(iv.end));
         }
         if (target.audioOnly) {
+          ffArgs.push(...audioMetadataArgs(this.task));
           if (target.ext === 'mp3') {
             ffArgs.push('-vn', '-acodec', 'libmp3lame', '-b:a', '320k', stagedFinalOut);
           } else {
@@ -6000,15 +6045,10 @@ class MediaDownloadJob extends EventEmitter {
   }
 
   _findVerifiedOutputInStaging(stagingDir, detectedFinalPath, preferredExt) {
-    const isAuxiliary = file => path.basename(file) === '.siphra.owner.json' || subtitleExtension.test(file);
-    if (detectedFinalPath && !isAuxiliary(detectedFinalPath) && isPathInsideDir(detectedFinalPath, stagingDir)) {
-      try {
-        if (fs.existsSync(detectedFinalPath)) {
-          const st = fs.statSync(detectedFinalPath);
-          if (st.isFile() && st.size > 0) return detectedFinalPath;
-        }
-      } catch {}
-    }
+    // A printed destination must pass the same checks as a scanned file.
+    const isAuxiliary = file => subtitleExtension.test(file) ||
+      !/\.(?:mp[234]|m4[av]|webm|mkv|mov|avi|flv|ogg|oga|ogv|opus|aac|flac|wav|ts|m2ts|3gp|wm[av]|mka|asf|mpg|mpeg)$/i.test(file) ||
+      /\.(?:part_\d+|seg_\d+|part_audio|temp|part|f\d+)\.[^.]+$/i.test(file);
 
     if (!fs.existsSync(stagingDir)) return null;
     const candidates = [];
@@ -6021,18 +6061,7 @@ class MediaDownloadJob extends EventEmitter {
         }
         if (!entry.isFile() || isAuxiliary(entry.name)) continue;
         const lower = entry.name.toLowerCase();
-        if (
-          lower.endsWith('.part') ||
-          lower.endsWith('.ytdl') ||
-          lower.endsWith('.tmp') ||
-          lower.endsWith('.temp') ||
-          lower.endsWith('.clip_concat.txt') ||
-          /\.part_\d+\./i.test(lower) ||
-          /\.seg_\d+\./i.test(lower) ||
-          /\.part_audio\./i.test(lower)
-        ) {
-          continue;
-        }
+
         try {
           const st = fs.statSync(full);
           if (st.size > 0) {
@@ -6043,6 +6072,8 @@ class MediaDownloadJob extends EventEmitter {
     };
     walk(stagingDir);
     if (candidates.length === 0) return null;
+    const printed = detectedFinalPath && candidates.find(c => path.resolve(c.path) === path.resolve(detectedFinalPath));
+    if (printed) return printed.path;
 
     candidates.sort((a, b) => {
       const aMatch = preferredExt && a.ext === preferredExt.toLowerCase() ? 1 : 0;
@@ -6072,7 +6103,7 @@ class MediaDownloadJob extends EventEmitter {
       allowPrivate: this._allowPrivateNetwork
     });
     const quickBin = getBinaryStatus();
-    const binStatus = !this._selectLanguages && (warmCachedPre || isYouTubePre) && quickBin.ffmpegReady
+    const binStatus = !this._selectLanguages && (!target.audioOnly || quickBin.ytDlpReady) && (warmCachedPre || isYouTubePre) && quickBin.ffmpegReady
       ? quickBin
       : await ensureBinaries({ autoInstall: true, installFfmpeg: true });
     if (this._paused || this._canceled) return;
@@ -6097,12 +6128,13 @@ class MediaDownloadJob extends EventEmitter {
 
     const stagingDir = this._createTaskStagingDir(target.dirPath);
     const stagingBaseName = sanitizeFilename(target.baseName || 'video', 140);
-    const outTemplate = `${stagingBaseName}.%(ext)s`;
+    const outTemplate = `${stagingBaseName.replaceAll('%', '%%')}.%(ext)s`;
     const args = [
       '--newline',
       '--no-playlist',
       '--no-colors',
-      '--no-part',
+      '--ignore-config',
+      '--abort-on-unavailable-fragments',
       '--no-mtime',
       '--no-simulate',
       '--legacy-server-connect',
@@ -6177,16 +6209,28 @@ class MediaDownloadJob extends EventEmitter {
     }
 
     if (this._selectLanguages) {
-      args.push('--ignore-config', '--progress-delta', '0.5');
+      args.push('--progress-delta', '0.5');
       appendLanguageArgs(args, this.task, binStatus.ffmpegReady);
     }
     let detectedFinalPath = null;
     let stderrTail = '';
 
+    let cover = audioTagArgs(target, binStatus.ffmpegReady).includes('--embed-thumbnail');
+    let processor = '';
     const runAttempt = async (extraFlags = [], useHeaders = true) => {
       const relay = await this._openYtDlpRelay();
       try {
-        await spawnAttempt([...extraFlags, '--proxy', relay.url], useHeaders);
+        const flags = [...extraFlags, '--proxy', relay.url];
+        try {
+          await spawnAttempt(flags, useHeaders);
+        } catch (err) {
+          if (!cover || this._paused || this._canceled || !isCoverFailure(err, processor)) throw err;
+          cover = false;
+          detectedFinalPath = null;
+          // Keep partial cover-processing output separate from the clean retry.
+          args[args.indexOf('-o') + 1] = 'audio-retry.%(ext)s';
+          await spawnAttempt(flags, useHeaders);
+        }
       } finally {
         relay.close();
       }
@@ -6202,16 +6246,16 @@ class MediaDownloadJob extends EventEmitter {
         statusText: 'Video İndiriliyor...'
       });
       stderrTail = '';
-      const fullArgs = [...args, ...extraFlags];
+      processor = '';
+      const rateLimitArgs = buildYtDlpRateLimitArgs(this._getEffectiveSpeedLimitBps());
+      const fullArgs = [...args, ...rateLimitArgs, ...audioTagArgs(target, binStatus.ffmpegReady, cover), ...extraFlags];
       if (useHeaders) {
         appendHeaderArgs(fullArgs, headers, this._tempCookieFile);
       }
       fullArgs.push(url);
       const spawnArgs = [...(binStatus.ytDlpPrefixArgs || []), ...fullArgs];
-      const launch = this._selectLanguages ? execFile : spawn;
-      const proc = launch(binStatus.ytDlpCmd, spawnArgs, {
+      const proc = spawn(binStatus.ytDlpCmd, spawnArgs, {
         shell: false,
-        maxBuffer: 32 * 1024 * 1024,
         windowsHide: true,
         cwd: stagingDir,
         env: ytDlpSpawnEnv({ NO_PROXY: '' })
@@ -6277,6 +6321,10 @@ class MediaDownloadJob extends EventEmitter {
             // ignore malformed JSON line
           }
         } else if (line.startsWith('VOLTDM_POST:')) {
+          try {
+            const post = JSON.parse(line.slice('VOLTDM_POST:'.length));
+            processor = post.status === 'finished' ? '' : post.postprocessor || '';
+          } catch { processor = ''; }
           this._emitStatus('muxing', {
             progress: 99.5,
             speedBps: 0,
@@ -6300,7 +6348,7 @@ class MediaDownloadJob extends EventEmitter {
       proc.stdout.on('data', (chunk) => {
         lineBuffer += chunk.toString('utf8');
         const parts = lineBuffer.split(/\r?\n/);
-        lineBuffer = parts.pop() || '';
+        lineBuffer = (parts.pop() || '').slice(-65536);
         for (const part of parts) handleLine(part);
       });
 
@@ -6338,7 +6386,8 @@ class MediaDownloadJob extends EventEmitter {
     });
 
     try {
-      if (!this._selectLanguages && (isYouTube || (warmCachedInfo && !warmCachedInfo.is_live))) {
+      // Prefer yt-dlp for audio so warm probes also get embedded artwork.
+      if (!this._selectLanguages && !cover && (isYouTube || (warmCachedInfo && !warmCachedInfo.is_live))) {
         const directRes = await this._fallbackDirectStreamDownload(
           url,
           headers,
@@ -6388,9 +6437,8 @@ class MediaDownloadJob extends EventEmitter {
               cookiesCount,
               stagingDir
             );
-            if (fallbackPath && fallbackPath !== '__USE_YTDLP__') {
-              detectedFinalPath = fallbackPath;
-            }
+            if (!fallbackPath || fallbackPath === '__USE_YTDLP__') throw activeErr;
+            detectedFinalPath = fallbackPath;
           }
         }
       }
@@ -7962,7 +8010,7 @@ class MediaDownloadJob extends EventEmitter {
       }
 
       if (target.audioOnly) {
-        ffArgs.push('-vn');
+        ffArgs.push('-vn', ...audioMetadataArgs(this.task, info));
         if (target.ext === 'mp3') ffArgs.push('-acodec', 'libmp3lame', '-b:a', '320k');
         else ffArgs.push('-c:a', 'aac', '-b:a', '192k');
       } else {
@@ -8026,7 +8074,8 @@ class MediaDownloadJob extends EventEmitter {
         fs.writeFileSync(concatPath, lines.join('\n'), 'utf8');
         await this._runFfmpegAsync(
           binStatus.ffmpegPath,
-          ['-y', '-f', 'concat', '-safe', '0', '-i', concatPath, '-c', 'copy', stagedFinalPath],
+          ['-y', '-f', 'concat', '-safe', '0', '-i', concatPath, '-c', 'copy',
+            ...(target.audioOnly ? audioMetadataArgs(this.task, info) : []), stagedFinalPath],
           180000
         );
       }
@@ -8269,9 +8318,11 @@ class MediaDownloadJob extends EventEmitter {
       const chosen = reqFormats[0];
       const ext = target.audioOnly ? (chosen.ext || target.ext) : (chosen.ext || target.ext || 'mp4');
 
-      if (target.audioOnly && target.ext === 'mp3' && binStatus.ffmpegReady && binStatus.ffmpegPath && ext !== 'mp3') {
+      if (target.audioOnly && binStatus.ffmpegReady && binStatus.ffmpegPath) {
         const rawAudioPath = `${stageBase}.part_audio.${ext || 'm4a'}`;
-        const stagedOut = `${stageBase}.mp3`;
+        const stagedOut = stageBase + '.' + target.ext;
+        const codec = ext === target.ext ? ['-c:a', 'copy']
+          : target.ext === 'mp3' ? ['-c:a', 'libmp3lame', '-b:a', '320k'] : ['-c:a', 'aac', '-b:a', '192k'];
         try {
           await downloadWithMirrors(chosen, rawAudioPath);
           if (this._paused || this._canceled) return null;
@@ -8283,7 +8334,7 @@ class MediaDownloadJob extends EventEmitter {
           });
           await this._runFfmpegAsync(
             binStatus.ffmpegPath,
-            ['-y', '-i', rawAudioPath, '-vn', '-acodec', 'libmp3lame', '-b:a', '320k', stagedOut],
+            ['-y', '-i', rawAudioPath, '-vn', ...codec, ...audioMetadataArgs(this.task, info), stagedOut],
             180000
           );
           if (this._paused || this._canceled) return null;
@@ -8367,6 +8418,9 @@ module.exports = {
   probePlaylist,
   normalizeMediaLanguages,
   appendLanguageArgs,
+  audioTagArgs,
+  audioMetadataArgs,
+  isCoverFailure,
   compareYtdlpVersions,
   checkYtdlpUpdate,
   isMediaSiteOrStream,
@@ -8382,6 +8436,8 @@ module.exports = {
   TokenBucket,
   setGlobalSpeedLimit,
   getGlobalSpeedLimit,
+  formatYtDlpLimitRate,
+  buildYtDlpRateLimitArgs,
   setGlobalBucket,
   parseProxyUrl,
   parseProxyConfig,

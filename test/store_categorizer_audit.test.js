@@ -72,8 +72,14 @@ async function runTests() {
   let passed = 0;
 
   try {
-    // 1. Bulgu #34 & #48: sanitizeFilename Bidi & parseContentDisposition RFC 5987/6266
+    // 1. Bulgu #34 & #48: sanitizeFilename limits, Bidi & parseContentDisposition RFC 5987/6266
     {
+      // The longest recognized extension has 16 characters plus its dot.
+      const out = categorizer.sanitizeFilename('long-filename.' + 'x'.repeat(16), 24);
+      assert.ok(Array.from(out).length <= 24, out);
+      const archive = categorizer.sanitizeFilename('a'.repeat(40) + '.tar.gz', 24);
+      assert.strictEqual(archive, 'a'.repeat(17) + '.tar.gz');
+
       const malicious = `invoice\u202Egpj.exe`;
       const cleaned = categorizer.sanitizeFilename(malicious);
       assert.strictEqual(/[\u202A-\u202E\u2066-\u2069\u200E\u200F]/.test(cleaned), false, 'Bidi controls must be stripped');

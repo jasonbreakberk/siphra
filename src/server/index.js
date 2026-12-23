@@ -1458,6 +1458,28 @@ function createVoltServer(options = {}) {
     }
   }
   const mediaEngine = options.mediaEngine || require('../engine/mediaEngine');
+  let _diagnosticsMod = options.diagnostics || null;
+  function getDiagnosticsModule() {
+    if (!_diagnosticsMod) _diagnosticsMod = require('../engine/diagnostics');
+    return _diagnosticsMod;
+  }
+  const _rawDiagLogs = [];
+  const diagnosticsLogBuffer = {
+    push(level, source, message, meta) {
+      if (_rawDiagLogs.length >= 200) _rawDiagLogs.shift();
+      const entry = { ts: new Date().toISOString(), level: String(level || 'info'), source: String(source || 'app'), message: String(message || '') };
+      if (meta !== undefined) entry.meta = meta;
+      _rawDiagLogs.push(entry);
+    },
+    getRecent(limit = 200) {
+      return _rawDiagLogs.slice(-Math.max(0, Number(limit) || 0));
+    },
+    clear() {
+      _rawDiagLogs.length = 0;
+    }
+  };
+  const serverStartedAt = Date.now();
+  diagnosticsLogBuffer.push('info', 'server', `Siphra v${APP_VERSION} server created`);
   // HTTP and media consume one shared bandwidth budget.
   if (httpManager?.globalBucket) mediaEngine.setGlobalBucket?.(httpManager.globalBucket);
   const requireAuth = options.requireAuth !== false;
@@ -1623,7 +1645,9 @@ function createVoltServer(options = {}) {
       : `${cleanBrowser}:${crypto.randomBytes(12).toString('hex')}`;
 
     if (pairingMethod !== 'manual' && revokedClients.has(clientId)) {
-      throw Object.assign(new Error('Eşleşme kaldırıldı. Manuel kod ile yeniden eşleştirin.'), { statusCode: 403 });
+      throw Object.assign(new Error('Eşleşme kaldırıldı. Manuel kod ile yeniden eşleştirin.'), {
+        statusCode: 403, autoPairDisabled: true, revoked: true
+      });
     }
     const previousClients = new Map(pairedClients);
     const existing = pairedClients.get(clientId);
@@ -1760,6 +1784,99 @@ function createVoltServer(options = {}) {
   const inFlightRefreshes = new Map();
   const inFlightBridgeJobs = new Map(); // clientJobId -> { taskId, status, promise, controller, canceled, clientId }
   const recentBridgeJobs = new Map();
+  const pendingConfirmations = new Map();
+  const confirmationTtlMs = 10 * 60 * 1000;
+
+  function pruneConfirmations() {
+    const cutoff = Date.now() - confirmationTtlMs;
+    for (const [id, entry] of pendingConfirmations) {
+      if (!entry.confirming && entry.item.createdAt <= cutoff) pendingConfirmations.delete(id);
+    }
+  }
+
+  function pendingForJob(key) {
+    pruneConfirmations();
+    for (const entry of pendingConfirmations.values()) {
+      if (entry.key === key) return entry.item;
+    }
+    return null;
+  }
+
+  function publicLocation(value) {
+    if (!isValidHttpUrl(value)) return '';
+    const url = new URL(value);
+    // Signed query strings and embedded credentials stay in the private request.
+    return url.origin + url.pathname;
+  }
+
+  function requestConfirmation(body, auth, key, resolved, headers) {
+    pruneConfirmations();
+    if (pendingConfirmations.size >= 32) {
+      throw Object.assign(new Error('İndirme onay listesi dolu'), { statusCode: 429 });
+    }
+    const size = Number(body.fileSize);
+    const mime = typeof body.mimeType === 'string' ? body.mimeType.split(';')[0].trim() : '';
+    const item = {
+      id: crypto.randomUUID(),
+      url: publicLocation(body.url),
+      filename: resolved.filename,
+      totalSize: Number.isSafeInteger(size) && size > 0 ? size : null,
+      mimeType: /^[\w.+-]+\/[\w.+-]+$/.test(mime) ? mime : '',
+      category: resolved.category,
+      saveDir: resolved.dirPath,
+      savePath: resolved.savePath,
+      referer: publicLocation(headers.referer || body.tabUrl),
+      createdAt: Date.now()
+    };
+    pendingConfirmations.set(item.id, { item, body, auth, key, confirming: false });
+    broadcast('pending_download', item);
+    return { ok: true, pending: true, pendingId: item.id, item };
+  }
+
+  function cancelConfirmation(id) {
+    pendingConfirmations.delete(id);
+    broadcast('pending_download_resolved', { id, action: 'cancel' });
+  }
+
+  async function confirmDownload(entry, edits) {
+    const { item, body, auth } = entry;
+    const { mode } = edits;
+    const invalid = ['filename', 'category', 'saveDir', 'savePath'].some(
+      field => edits[field] != null && typeof edits[field] !== 'string'
+    );
+    if (invalid || !['start', 'later'].includes(mode)) {
+      throw Object.assign(new Error('Geçersiz indirme onayı'), { statusCode: 400 });
+    }
+    const filename = path.basename(edits.filename?.trim() || item.filename);
+    const category = edits.category?.trim() || item.category;
+    const dir = edits.saveDir?.trim();
+    const fullPath = edits.savePath?.trim();
+    // An unchanged preview path must not mask a filename or category edit.
+    let savePath = '';
+    if (fullPath && fullPath !== item.savePath) savePath = fullPath;
+    else if ((dir && dir !== item.saveDir) || category === item.category) {
+      savePath = path.join(dir || item.saveDir, filename);
+    }
+
+    entry.confirming = true;
+    try {
+      const task = await enqueueDownload({
+        ...body,
+        pageUrl: body.pageUrl || body.tabUrl || '',
+        filename,
+        category: category === item.category ? body.category : category,
+        autoStart: mode !== 'later',
+        paused: mode === 'later',
+        status: mode === 'later' ? 'paused' : 'queued'
+      }, { auth, confirmation: item, savePath });
+      pendingConfirmations.delete(item.id);
+      broadcast('pending_download_resolved', { id: item.id, action: mode, taskId: task.id });
+      return task;
+    } finally {
+      entry.confirming = false;
+    }
+  }
+
   function bridgeKey(auth, clientJobId) {
     return JSON.stringify([auth.role, auth.clientId || null, clientJobId]);
   }
@@ -2601,6 +2718,7 @@ function createVoltServer(options = {}) {
     httpManager?.setGlobalSpeedLimit?.(speedBps);
     mediaEngine.setGlobalSpeedLimit?.(speedBps);
     lastSpeedBps = speedBps;
+    diagnosticsLogBuffer.push('info', 'bandwidth', speedBps > 0 ? `Global speed limit set to ${Math.round(speedBps / 1024)} KB/s` : 'Global speed limit set to unlimited');
   }
 
   function applySpeedAndLimitsToEngines(settings) {
@@ -2722,6 +2840,7 @@ function createVoltServer(options = {}) {
       engines,
       baseDownloadDir: settings.baseDownloadDir,
       autoCapture: Boolean(settings.autoCapture),
+      confirmBeforeDownload: settings.confirmBeforeDownload !== false,
       autoPairExtensions: settings.autoPairExtensions !== false,
       pairedExtensionsCount: pairedSummary.count,
       pairedClients: pairedSummary.clients,
@@ -3490,6 +3609,7 @@ function createVoltServer(options = {}) {
         collisionStyle: settings.collisionStyle || 'parens',
         allowPrivateNetwork,
         isAutoProbe: false,
+        releaseOnStop: true,
         clientJobId: current.clientJobId
           ? `${current.clientId || current.clientRole || 'admin'}:${current.clientJobId}` : null
       };
@@ -3729,7 +3849,7 @@ function createVoltServer(options = {}) {
 
   async function enqueueDownload(body = {}, context = {}) {
     const auth = context.auth || { role: 'admin' };
-    const rawUrl = (body.url || '').trim();
+    const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
     if (!isValidHttpUrl(rawUrl)) {
       const err = new Error('Geçerli bir HTTP/HTTPS URL girilmelidir');
       err.statusCode = 400;
@@ -3752,6 +3872,10 @@ function createVoltServer(options = {}) {
     if (clientJobId) {
       const { task } = store.findBridgeTask(clientJobId, t => auth.role === 'admin' || isExtensionOwnedTask(t, auth));
       if (task) return sanitizeTaskForClient(task);
+      if (!context.confirmation) {
+        const item = pendingForJob(scopedBridgeKey);
+        if (item) return { ok: true, pending: true, pendingId: item.id, item };
+      }
       const existingInFlight = inFlightBridgeJobs.get(scopedBridgeKey);
       if (existingInFlight) {
         if (existingInFlight.canceled) {
@@ -3892,18 +4016,20 @@ function createVoltServer(options = {}) {
       const storedHeaders = redirectedCrossOrigin ? stripSensitiveOriginHeaders(headers) : headers;
       const taskId = `dl_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
       const effectiveIsMedia = isMedia || Boolean(probeData?.redirectedToMedia);
-      const explicitSavePath = auth.role === 'admin' ? (body.savePath || '') : '';
+      // Only the admin confirmation can supply a path for an extension-owned task.
+      const explicitSavePath = auth.role === 'admin' ? (body.savePath || '') : context.savePath || '';
+      const preview = context.browserIntercept && settings.confirmBeforeDownload !== false && !body.skipConfirm;
+
+      // The overlay has no category picker. Released extensions send their media guess as category.
+      const overlayDefault = body.source === 'extension-overlay' && ['Music', 'Video'].includes(body.category);
+      const overrideCategory = overlayDefault ? null : body.category || null;
+      const fallbackCategory = overlayDefault ? body.category : body.fallbackCategory;
 
       if (effectiveIsMedia) {
         const audioOnly = Boolean(
           body.audioOnly || body.quality === 'audio-mp3' || body.quality === 'audio-m4a'
         );
-        const defaultExt =
-          body.audioOnly || body.quality === 'audio-mp3'
-            ? 'mp3'
-            : body.quality === 'audio-m4a'
-              ? 'm4a'
-              : 'mp4';
+        const defaultExt = body.quality === 'audio-m4a' ? 'm4a' : audioOnly ? 'mp3' : 'mp4';
 
         const resolved = categorizer.resolveTargetPath({
           url: rawUrl,
@@ -3911,16 +4037,20 @@ function createVoltServer(options = {}) {
           explicitFilename: body.filename || '',
           mediaTitle: body.title || '',
           defaultExt,
-          overrideCategory: body.category || (audioOnly ? 'Music' : 'Video'),
+          overrideCategory,
+          fallbackCategory: audioOnly ? 'Music' : 'Video',
           audioOnly,
           baseDownloadDir: settings.baseDownloadDir,
           savePath: explicitSavePath,
+          ensureDir: !preview,
           collisionPolicy: settings.collisionPolicy,
           collisionStyle: settings.collisionStyle,
           customCategoryRules: settings.customCategoryRules,
           settings,
           reservedPaths: store.getReservedPaths()
         });
+
+        if (preview) return requestConfirmation(body, auth, scopedBridgeKey, resolved, headers);
 
         const task = store.createDownload({
           id: taskId,
@@ -3939,7 +4069,7 @@ function createVoltServer(options = {}) {
           savePath: resolved.savePath,
           tempPath: `${resolved.savePath}.part.${taskId}.voltdm`,
           fileCreatedByTask: false,
-          mimeType: audioOnly ? 'audio/mpeg' : 'video/mp4',
+          mimeType: defaultExt === 'm4a' ? 'audio/mp4' : audioOnly ? 'audio/mpeg' : 'video/mp4',
           type: 'media',
           isMedia: true,
           quality: body.quality || settings.defaultMediaQuality || 'best',
@@ -3987,17 +4117,21 @@ function createVoltServer(options = {}) {
         finalUrl: resolvedUrl,
         headers: probeData?.headers || {},
         contentDisposition: probeData?.contentDisposition || '',
-        contentType: probeData?.contentType || '',
+        contentType: probeData?.contentType || (preview ? body.mimeType : context.confirmation?.mimeType) || '',
         explicitFilename: body.filename || probeData?.suggestedFilename || cdName || '',
-        overrideCategory: body.category || null,
+        fallbackCategory: ['Music', 'Video'].includes(fallbackCategory) ? fallbackCategory : null,
+        overrideCategory,
         baseDownloadDir: settings.baseDownloadDir,
         savePath: explicitSavePath,
+        ensureDir: !preview,
         collisionPolicy: settings.collisionPolicy,
         collisionStyle: settings.collisionStyle,
         customCategoryRules: settings.customCategoryRules,
         settings,
         reservedPaths: store.getReservedPaths()
       });
+
+      if (preview) return requestConfirmation(body, auth, scopedBridgeKey, resolved, headers);
 
       const etag = body.etag || probeData?.etag || null;
       const lastModified = body.lastModified || probeData?.lastModified || null;
@@ -4020,7 +4154,7 @@ function createVoltServer(options = {}) {
         savePath: resolved.savePath,
         tempPath: `${resolved.savePath}.part.${taskId}.voltdm`,
         fileCreatedByTask: false,
-        mimeType: probeData?.contentType || 'application/octet-stream',
+        mimeType: probeData?.contentType || context.confirmation?.mimeType || 'application/octet-stream',
         type: 'http',
         isMedia: false,
         proxyUrl: body.proxyUrl !== undefined || proxyPolicy !== 'inherit' ? proxyUrl : undefined,
@@ -4032,7 +4166,7 @@ function createVoltServer(options = {}) {
         statusText: queued ? 'Sırada' : 'Duraklatıldı',
         priority,
         scheduledAt: Number.isFinite(scheduledAt) ? scheduledAt : null,
-        totalBytes: probeData?.totalBytes ?? null,
+        totalBytes: probeData?.totalBytes ?? context.confirmation?.totalSize ?? null,
         resumable: probeData ? Boolean(probeData.supportsRanges) : true,
         supportsRanges: probeData ? Boolean(probeData.supportsRanges) : true,
         connections,
@@ -4074,7 +4208,7 @@ function createVoltServer(options = {}) {
     inFlightBridgeJobs.set(scopedBridgeKey, bridgeEntry);
     const promise = runEnqueue(bridgeEntry).finally(() => {
       inFlightBridgeJobs.delete(scopedBridgeKey);
-      if (!bridgeEntry.taskId) {
+      if (!bridgeEntry.taskId && !pendingForJob(scopedBridgeKey)) {
         recentBridgeJobs.set(scopedBridgeKey, {
           clientJobId,
           clientId: bridgeEntry.clientId,
@@ -4473,7 +4607,12 @@ function createVoltServer(options = {}) {
             req,
             res,
             err.statusCode || 403,
-            { ok: false, error: err.message || 'Otomatik eşleştirme başarısız' },
+            {
+              ok: false,
+              error: err.message || 'Otomatik eşleştirme başarısız',
+              ...(err.autoPairDisabled ? { autoPairDisabled: true } : {}),
+              ...(err.revoked ? { revoked: true } : {})
+            },
             activePort
           );
         }
@@ -4936,8 +5075,17 @@ function createVoltServer(options = {}) {
         }
         const url = body.url.trim();
         await assertPublicNetworkTarget(url);
-        const result = await mediaEngine.probePlaylist(url);
-        return sendJson(req, res, 200, result, activePort);
+        if (res.destroyed) return;
+        const controller = new AbortController();
+        const disconnect = () => controller.abort();
+        res.once('close', disconnect);
+        try {
+          const result = await mediaEngine.probePlaylist(url, { signal: controller.signal });
+          if (!res.destroyed) return sendJson(req, res, 200, result, activePort);
+        } finally {
+          res.removeListener('close', disconnect);
+        }
+        return;
       }
 
       if (method === 'POST' && (pathname === '/api/probe' || pathname === '/api/media/probe')) {
@@ -4960,7 +5108,7 @@ function createVoltServer(options = {}) {
             } catch {}
           }
         };
-        req.once('close', onProbeClose);
+        res.once('close', onProbeClose);
         let result;
         try {
           result = await probeSmartUrl(targetUrl, headers, {
@@ -4975,7 +5123,7 @@ function createVoltServer(options = {}) {
             signal: probeAbort.signal
           });
         } finally {
-          req.removeListener('close', onProbeClose);
+          res.removeListener('close', onProbeClose);
         }
         if (probeAbort.signal.aborted || res.writableEnded || res.destroyed) {
           return;
@@ -5073,6 +5221,17 @@ function createVoltServer(options = {}) {
         const clientJobId = decodeURIComponent(bridgeJobMatch[1]);
         const isCancelAction = bridgeJobMatch[2] === 'cancel';
         const scopedJobKey = bridgeKey(auth, clientJobId);
+        const pending = pendingForJob(scopedJobKey);
+        if (pending && method === 'GET' && !isCancelAction) {
+          return sendJson(req, res, 200, { ok: true, found: true, pending: true, pendingId: pending.id }, activePort);
+        }
+        if (pending && (method === 'DELETE' || isCancelAction)) {
+          if (pendingConfirmations.get(pending.id).confirming) {
+            return sendJson(req, res, 409, { ok: false, canceled: false }, activePort);
+          }
+          cancelConfirmation(pending.id);
+          return sendJson(req, res, 200, { ok: true, canceled: true, clientJobId }, activePort);
+        }
         pruneBridgeJobs();
         const { task, forbidden } = store.findBridgeTask(clientJobId,
           t => auth.role === 'admin' || isExtensionOwnedTask(t, auth));
@@ -5170,7 +5329,29 @@ function createVoltServer(options = {}) {
         }
       }
 
-      // Single downloads: browser handoffs require a durable store commit.
+      if (method === 'GET' && pathname === '/api/pending-downloads') {
+        pruneConfirmations();
+        const items = Array.from(pendingConfirmations.values(), entry => entry.item);
+        return sendJson(req, res, 200, { ok: true, items }, activePort);
+      }
+
+      const pendingMatch = pathname.match(/^\/api\/pending-downloads\/([^/]+)\/(confirm|cancel)$/);
+      if (method === 'POST' && pendingMatch) {
+        const [, id, action] = pendingMatch;
+        const edits = action === 'confirm' ? await parseJsonBody(req) : null;
+        pruneConfirmations();
+        const entry = pendingConfirmations.get(id);
+        if (!entry) return sendJson(req, res, 404, { ok: false, error: 'Onay bulunamadı' }, activePort);
+        if (entry.confirming) return sendJson(req, res, 409, { ok: false, error: 'Onay işleniyor' }, activePort);
+        if (action === 'cancel') {
+          cancelConfirmation(id);
+          return sendJson(req, res, 200, { ok: true }, activePort);
+        }
+        const task = await confirmDownload(entry, edits);
+        return sendJson(req, res, 200, { ok: true, task }, activePort);
+      }
+
+      // Single downloads: defer browser handoffs until confirmed when enabled.
       if (
         method === 'POST' &&
         (pathname === '/api/downloads' ||
@@ -5179,7 +5360,10 @@ function createVoltServer(options = {}) {
           pathname === '/api/media/download')
       ) {
         const body = await parseJsonBody(req);
-        const task = await enqueueDownload(body, { auth });
+        const browserIntercept = pathname === '/api/downloads' && auth.role === 'extension' &&
+          body.source === 'browser-intercept';
+        const task = await enqueueDownload(body, { auth, browserIntercept });
+        if (task.pending) return sendJson(req, res, 202, task, activePort);
         if (body.clientJobId || auth.role === 'extension') {
           const result = handoffResult(task?.id && store.getDownload(task.id));
           return sendJson(req, res, result.accepted ? 201 : 409,
@@ -5547,6 +5731,10 @@ function createVoltServer(options = {}) {
             return sendJson(req, res, 400, { ok: false, error: 'Geçerli bir newUrl gereklidir' }, activePort);
           }
 
+          // Another request may have acquired the task while its body was being read.
+          if (inFlightRefreshes.has(id)) {
+            return sendJson(req, res, 409, { ok: false, error: 'URL yenileme zaten sürüyor' }, activePort);
+          }
           const newUrl = body.newUrl.trim();
           const refreshPromise = (async () => {
             const job = activeJobs.get(id);
@@ -5603,7 +5791,8 @@ function createVoltServer(options = {}) {
               oldTotal === null || newTotal === null || Number(oldTotal) === Number(newTotal);
             const zeroSizeMismatch = oldTotal === 0 && (newTotal === null || newTotal > 0);
             const identityUnverified =
-              hasProgress && !etagMatches && !lmMatches && body.verifiedOverlap !== true;
+              hasProgress && !(etagMatches && !/^W\//i.test(newEtag)) &&
+              !(!oldEtag && !newEtag && lmMatches);
             const objectChanged = Boolean(
               !sizeMatches ||
                 zeroSizeMismatch ||
@@ -5737,6 +5926,11 @@ function createVoltServer(options = {}) {
               progress: 0,
               speedBps: 0,
               etaSeconds: null,
+              startedAt: null,
+              activeStartedAt: null,
+              elapsedMs: 0,
+              durationMs: null,
+              completedAt: null,
               workStealCount: 0,
               segments: [],
               fileCreatedByTask: false,
@@ -6009,20 +6203,26 @@ function createVoltServer(options = {}) {
           if (body.globalSpeedLimitKbps === undefined && body.globalSpeedLimitKBps !== undefined) {
             body.globalSpeedLimitKbps = body.globalSpeedLimitKBps;
           }
-          if (body.globalSpeedLimitKbps !== undefined) {
+          const hasKbps = body.globalSpeedLimitKbps !== undefined;
+          const hasBps = body.speedLimitBps !== undefined;
+          if (hasKbps) {
             const kbps = Number(body.globalSpeedLimitKbps);
             if (!Number.isFinite(kbps) || kbps < 0) {
               return sendJson(req, res, 400, { ok: false, error: 'Geçersiz globalSpeedLimitKbps değeri' }, activePort);
             }
-            if (body.speedLimitBps === undefined) {
-              body.speedLimitBps = Math.round(kbps * 1024);
-            }
-          } else if (body.speedLimitBps !== undefined) {
+          }
+          if (hasBps) {
             const bps = Number(body.speedLimitBps);
             if (!Number.isFinite(bps) || bps < 0) {
               return sendJson(req, res, 400, { ok: false, error: 'Geçersiz speedLimitBps değeri' }, activePort);
             }
-            body.globalSpeedLimitKbps = Math.round(bps / 1024);
+          }
+          if (hasKbps && !hasBps) {
+            body.speedLimitBps = Math.round(Number(body.globalSpeedLimitKbps) * 1024);
+          } else if (hasBps && !hasKbps) {
+            body.globalSpeedLimitKbps = Math.round(Number(body.speedLimitBps) / 1024);
+          } else if (hasKbps && hasBps) {
+            body.speedLimitBps = Math.round(Number(body.globalSpeedLimitKbps) * 1024);
           }
           if (body.connectTimeoutSec !== undefined) {
             const t = Number(body.connectTimeoutSec);
@@ -6041,6 +6241,10 @@ function createVoltServer(options = {}) {
             if (!Number.isFinite(mc) || mc < 1 || mc > 32) {
               return sendJson(req, res, 400, { ok: false, error: 'maxConnectionsPerTask 1-32 arasında olmalıdır' }, activePort);
             }
+          }
+          if (Array.isArray(body.customCategoryRules) && body.customCategoryRules.some(rule =>
+            (rule?.folder || rule?.targetFolder) && !categorizer.sanitizeCustomRuleFolder(rule.folder || rule.targetFolder))) {
+            return sendJson(req, res, 400, { ok: false, error: 'Invalid custom rule folder' }, activePort);
           }
           if (body.customCategoryRules !== undefined && !Array.isArray(body.customCategoryRules)) {
             return sendJson(req, res, 400, { ok: false, error: 'customCategoryRules bir dizi olmalıdır' }, activePort);
@@ -6091,6 +6295,37 @@ function createVoltServer(options = {}) {
         return sendJson(req, res, 200, result, activePort);
       }
 
+      if (method === 'GET' && (pathname === '/api/diagnostics' || pathname === '/api/diagnostics/export')) {
+        if (auth.role !== 'admin') {
+          return sendJson(req, res, 403, { ok: false, error: 'Forbidden' }, activePort);
+        }
+        const diagnosticsMod = getDiagnosticsModule();
+        const bundle = diagnosticsMod.buildDiagnosticsBundle({
+          appVersion: APP_VERSION,
+          protocolVersion: PROTOCOL_VERSION,
+          store,
+          engines: getEnginesSnapshot(),
+          pairedSummary: buildPairedClientsSummary(),
+          logBuffer: diagnosticsLogBuffer,
+          clientUserAgent: req.headers['user-agent'] || '',
+          startedAt: serverStartedAt
+        });
+        if (pathname === '/api/diagnostics/export') {
+          const safeVer = String(APP_VERSION || '0.2.0-beta').replace(/[^a-zA-Z0-9._-]/g, '_');
+          const body = Buffer.from(JSON.stringify(bundle, null, 2), 'utf8');
+          applyCorsHeaders(req, res, activePort);
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Length': body.length,
+            'Content-Disposition': `attachment; filename="siphra-diagnostics-v${safeVer}.json"`,
+            'Cache-Control': 'no-store'
+          });
+          res.end(body);
+          return;
+        }
+        return sendJson(req, res, 200, { ok: true, diagnostics: bundle }, activePort);
+      }
+
       if (method === 'GET' && pathname === '/api/media/ytdlp/check-update') {
         const result = await mediaEngine.checkYtdlpUpdate({ force: parsedUrl.searchParams.get('force') === '1' });
         return sendJson(req, res, 200, result, activePort);
@@ -6120,7 +6355,16 @@ function createVoltServer(options = {}) {
           const refererOk = !referer || !/^https?:\/\//i.test(referer) || isTrustedLocalUiOrigin(referer, activePort);
           if (safeFetchSite && originOk && refererOk) {
             const existingAuth = authenticateRequest(req, parsedUrl);
-            if (!existingAuth.authenticated || existingAuth.role !== 'admin' || !existingAuth.sessionId) {
+            const cookies = parseCookiesHeader(req.headers.cookie);
+            const cookieSid = cookies.get('siphra_session') || cookies.get('voltdm_session');
+            const cookieSess = cookieSid ? activeSessions.get(cookieSid) : null;
+            const hasValidAdminCookie = Boolean(
+              cookieSess &&
+              cookieSess.expiresAt > Date.now() &&
+              cookieSess.role === 'admin' &&
+              cookieSess.tokenFingerprint === sha256Hex(getAdminToken())
+            );
+            if (!hasValidAdminCookie && (!existingAuth.authenticated || existingAuth.role !== 'admin' || !existingAuth.sessionId)) {
               const sid = crypto.randomBytes(24).toString('hex');
               activeSessions.set(sid, {
                 role: 'admin',
@@ -6330,6 +6574,7 @@ function createVoltServer(options = {}) {
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
       _shuttingDown = true;
+      pendingConfirmations.clear();
       store.setDispatchSuspended?.(true);
       clearInterval(keepaliveTimer);
       clearInterval(schedulerTimer);

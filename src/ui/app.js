@@ -1,6 +1,12 @@
 (() => {
   'use strict';
 
+  const isConfirmPopupMode = new URLSearchParams(window.location.search).get('popup') === 'confirm';
+  function isDesktopWebView() {
+    return Boolean(window.chrome && window.chrome.webview);
+  }
+  if (isConfirmPopupMode && document.body) document.body.classList.add('popup-confirm');
+
   const API_BASE = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
     ? ''
     : 'http://127.0.0.1:45780';
@@ -85,6 +91,9 @@
       'sidebar.limitLabel': 'Limit',
       'sidebar.limitTitle': 'Küresel İndirme Hız Limiti',
       'sidebar.unlimited': 'Limitsiz',
+      'sidebar.customLimit': 'Özel (KB/s)...',
+      'sidebar.customLimitPlaceholder': 'KB/s',
+      'sidebar.applyLimit': 'Uygula',
       'sidebar.liveLabel': 'Canlı',
       'sidebar.liveStreamTitle': 'Gerçek Zamanlı Akış',
       'sidebar.ytdlpReady': 'yt-dlp hazır ({ver})',
@@ -145,6 +154,10 @@
       'playlist.error': 'Liste yüklenemedi. {err}',
       'playlist.partial': '{n} video eklenemedi. Tekrar denemek için seçili kaldı. {err}',
       'playlist.best': 'En iyi',
+      'playlist.4k': '4K / 2160p',
+      'playlist.m4a': 'Yalnızca ses (M4A)',
+      'playlist.detected': 'Oynatma listesi algılandı — Listeyi aç',
+      'playlist.limit': '{n} video · Yalnızca ilk 100 öğe tarandı',
       'playlist.mp3': 'Yalnızca ses (MP3)',
       'tracks.title': 'Altyazı ve ses dili',
       'tracks.subs': 'Altyazılar',
@@ -203,7 +216,9 @@
       'table.size': 'Boyut',
       'table.progress': 'Durum & İlerleme',
       'table.speed': 'Hız',
-      'table.eta': 'Kalan Süre',
+      'table.eta': 'Süre',
+      'table.etaTooltip': 'Tahmini kalan süre',
+      'table.durationTooltip': 'İndirme süresi: {duration}',
       'table.category': 'Kategori',
       'table.actions': 'İşlemler',
       'table.sortHint': 'Sıralamak için tıkla',
@@ -279,6 +294,8 @@
       'drawer.cancelTitle': 'İndirmeyi İptal Et',
       'drawer.closeTitle': 'Paneli Kapat',
       'drawer.downloadedTotal': 'İndirilen / Toplam',
+      'drawer.duration': 'İndirme Süresi',
+      'drawer.avgSpeed': 'Ort. Hız',
       'drawer.liveSpeed': 'Anlık Hız',
       'drawer.eta': 'Kalan Süre',
       'drawer.connections': 'Bağlantılar',
@@ -407,6 +424,14 @@
       'settings.resetCategories': 'Varsayılanlara Sıfırla',
       'settings.categoriesAllOthers': 'Diğer tüm uzantılar (varsayılan)',
       'settings.categoriesReset': 'Kategori varsayılanları yüklendi (uygulamak için Kaydet)',
+      'settings.confirmBeforeDownload': 'İndirme öncesi onay penceresi göster (IDM tarzı)',
+      'downloadInfo.title': 'Dosya İndirme Bilgisi',
+      'downloadInfo.folder': 'Kayıt Klasörü',
+      'downloadInfo.start': 'İndirmeyi Başlat',
+      'downloadInfo.later': 'Daha Sonra İndir',
+      'downloadInfo.loadError': 'Onay bekleyen indirmeler alınamadı.',
+      'downloadInfo.actionError': 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
+      'downloadInfo.required': 'Dosya adını ve kayıt klasörünü girin.',
       'settings.autoCaptureTitle': 'Tarayıcı İndirmelerini Otomatik Yakala',
       'settings.autoCaptureDesc': 'Zen Browser veya Chromium indirmelerini otomatik aktarır.',
       'settings.launchOnStartup': 'Windows ile Otomatik Başlat',
@@ -431,6 +456,8 @@
       'settings.ruleDomainPlaceholder': 'Alan adı (ör. *.github.com)',
       'settings.ruleExtPlaceholder': 'Uzantı (ör. zip, tar.gz)',
       'settings.ruleTagPlaceholder': 'Etiket',
+      'settings.ruleFolder': 'Özel Klasör',
+      'settings.ruleFolderError': 'Geçerli bir alt klasör girin (ör. ISOs/Linux). Mutlak yollar ve .. kullanılamaz.',
       'settings.pairCodeLabel': 'Eklenti Eşleştirme Kodu:',
       'settings.generatePairCode': 'Kod Üret',
       'auth.title': 'Yönetici Oturumu Doğrulama',
@@ -491,6 +518,13 @@
       'settings.appFailed': 'Siphra güncellemesi denetlenemedi. Tekrar deneyin.',
       'settings.appRelease': 'GitHub’da sürümü gör',
       'settings.appBadge': 'Yeni sürüm: v{latest}',
+      'settings.speedPresetUnlimited': 'Limitsiz',
+      'settings.diagnosticsTitle': 'Tanılama Raporu',
+      'settings.diagnosticsDesc': 'İşletim sistemi, motor sürümleri, RAM kullanımı ve son günlükleri token, çerez, proxy parolası ve kullanıcı yollarını temizleyerek JSON olarak dışa aktarır.',
+      'settings.exportDiagnosticsBtn': 'Tanılama Raporu Dışa Aktar',
+      'settings.exportingDiagnostics': 'Tanılama raporu hazırlanıyor...',
+      'settings.diagnosticsExported': 'Sansürlü tanılama raporu indirildi: {file}',
+      'settings.diagnosticsFailed': 'Tanılama raporu dışa aktarılamadı: {err}',
       'settings.ytdlpTitle': 'yt-dlp Video Motoru',
       'settings.ffmpegTitle': 'FFmpeg Medya Birleştirici',
       'settings.checking': 'Kontrol ediliyor...',
@@ -518,8 +552,8 @@
       'confirm.delList': 'Listeden Kaldır',
       'confirm.delDisk': 'Diskten Sil',
       'confirm.refreshTitle': 'İndirme Adresini Yenile',
-      'confirm.refreshMsg': '"{name}" için yeni bağlantıyı girin. İndirme kaldığı byte konumundan devam edecek.',
-      'confirm.refreshBtn': 'Yenile ve Devam Et',
+      'confirm.refreshMsg': '"{name}" için yeni bağlantıyı girin. Sunucudaki dosya aynıysa indirme kaydedilen baytlardan devam eder. Dosya değiştiyse indirme baştan başlar.',
+      'confirm.refreshBtn': 'Linki Yenile',
       'share.title': 'Wi-Fi ile Telefona Gönder',
       'share.hint': 'Telefonunuz aynı Wi-Fi ağındayken kamerayla okutun. Bağlantı yalnızca bu dosya için geçerlidir.',
       'share.expiresIn': 'Kalan süre:',
@@ -566,9 +600,10 @@
       'toast.batchDeduplicated': 'Yinelenen toplu istek tekilleştirildi ({count} kayıt)',
       'toast.folderOpen': 'Downloads\\{cat} klasörü açıldı',
       'toast.folderFail': 'Klasör açılamadı: {err}',
-      'toast.speedLimited': 'Hız limiti: {mb} MB/s',
+      'toast.speedLimited': 'Hız limiti: {rate}',
       'toast.speedUnlimited': 'Hız limiti kaldırıldı',
       'toast.speedFail': 'Hız limiti ayarlanamadı: {err}',
+      'toast.invalidSpeedLimit': 'Geçerli bir KB/s hız limiti girin',
       'toast.pausedCount': '{count} indirme duraklatıldı',
       'toast.resumedCount': '{count} indirme başlatıldı',
       'toast.clearedCount': '{count} tamamlanan kayıt temizlendi',
@@ -696,6 +731,9 @@
       'sidebar.limitLabel': 'Limit',
       'sidebar.limitTitle': 'Global Download Speed Limit',
       'sidebar.unlimited': 'Unlimited',
+      'sidebar.customLimit': 'Custom (KB/s)...',
+      'sidebar.customLimitPlaceholder': 'KB/s',
+      'sidebar.applyLimit': 'Apply',
       'sidebar.liveLabel': 'Live',
       'sidebar.liveStreamTitle': 'Real-Time Stream',
       'sidebar.ytdlpReady': 'yt-dlp ready ({ver})',
@@ -756,6 +794,10 @@
       'playlist.error': 'Could not load playlist. {err}',
       'playlist.partial': 'Failed to queue {n} videos. They remain selected for retry. {err}',
       'playlist.best': 'Best',
+      'playlist.4k': '4K / 2160p',
+      'playlist.m4a': 'Audio only (M4A)',
+      'playlist.detected': 'Playlist detected — Open playlist',
+      'playlist.limit': '{n} videos · Only the first 100 entries were checked',
       'playlist.mp3': 'Audio only (MP3)',
       'tracks.title': 'Subtitles and audio',
       'tracks.subs': 'Subtitles',
@@ -814,7 +856,9 @@
       'table.size': 'Size',
       'table.progress': 'Status & Progress',
       'table.speed': 'Speed',
-      'table.eta': 'ETA',
+      'table.eta': 'Time',
+      'table.etaTooltip': 'Estimated time remaining',
+      'table.durationTooltip': 'Download time: {duration}',
       'table.category': 'Category',
       'table.actions': 'Actions',
       'table.sortHint': 'Click to sort',
@@ -890,6 +934,8 @@
       'drawer.cancelTitle': 'Cancel Download',
       'drawer.closeTitle': 'Close Inspector',
       'drawer.downloadedTotal': 'Downloaded / Total',
+      'drawer.duration': 'Download Time',
+      'drawer.avgSpeed': 'Avg. Speed',
       'drawer.liveSpeed': 'Live Speed',
       'drawer.eta': 'ETA',
       'drawer.connections': 'Connections',
@@ -1018,6 +1064,14 @@
       'settings.resetCategories': 'Reset Defaults',
       'settings.categoriesAllOthers': 'All other extensions (catch-all)',
       'settings.categoriesReset': 'Category defaults loaded (click Save to apply)',
+      'settings.confirmBeforeDownload': 'Show download confirmation dialog (IDM-style)',
+      'downloadInfo.title': 'Download File Info',
+      'downloadInfo.folder': 'Save Folder',
+      'downloadInfo.start': 'Start Download',
+      'downloadInfo.later': 'Download Later',
+      'downloadInfo.loadError': 'Could not load pending downloads.',
+      'downloadInfo.actionError': 'Could not complete the action. Please try again.',
+      'downloadInfo.required': 'Enter a filename and save folder.',
       'settings.autoCaptureTitle': 'Auto-Capture Browser Downloads',
       'settings.autoCaptureDesc': 'Automatically hands off Zen Browser or Chromium downloads to Siphra.',
       'settings.launchOnStartup': 'Launch on Windows Startup',
@@ -1042,6 +1096,8 @@
       'settings.ruleDomainPlaceholder': 'Domain (e.g. *.github.com)',
       'settings.ruleExtPlaceholder': 'Ext (e.g. zip, tar.gz)',
       'settings.ruleTagPlaceholder': 'Tag',
+      'settings.ruleFolder': 'Custom Folder',
+      'settings.ruleFolderError': 'Enter a valid subfolder (e.g. ISOs/Linux). Absolute paths and .. are not allowed.',
       'settings.pairCodeLabel': 'Extension Pairing Code:',
       'settings.generatePairCode': 'Generate Code',
       'auth.title': 'Admin Session Authentication',
@@ -1102,6 +1158,13 @@
       'settings.appFailed': 'Could not check for Siphra updates. Try again.',
       'settings.appRelease': 'View release on GitHub',
       'settings.appBadge': 'Update: v{latest}',
+      'settings.speedPresetUnlimited': 'Unlimited',
+      'settings.diagnosticsTitle': 'Diagnostics Export',
+      'settings.diagnosticsDesc': 'Exports OS, engine versions, RAM usage and recent logs as JSON with tokens, cookies, proxy passwords and user paths redacted.',
+      'settings.exportDiagnosticsBtn': 'Export Diagnostics',
+      'settings.exportingDiagnostics': 'Preparing diagnostics report...',
+      'settings.diagnosticsExported': 'Redacted diagnostics exported: {file}',
+      'settings.diagnosticsFailed': 'Could not export diagnostics: {err}',
       'settings.ytdlpTitle': 'yt-dlp Video Engine',
       'settings.ffmpegTitle': 'FFmpeg Media Muxer',
       'settings.checking': 'Checking...',
@@ -1129,8 +1192,8 @@
       'confirm.delList': 'Remove from List',
       'confirm.delDisk': 'Delete from Disk',
       'confirm.refreshTitle': 'Refresh Download URL',
-      'confirm.refreshMsg': 'Enter the new URL for "{name}". The download will resume from its saved byte offset.',
-      'confirm.refreshBtn': 'Refresh & Resume',
+      'confirm.refreshMsg': 'Enter the new URL for "{name}". If the remote file matches, the download resumes from the saved bytes. If the file changed, it restarts from the beginning.',
+      'confirm.refreshBtn': 'Refresh Link',
       'share.title': 'Send to Phone over Wi-Fi',
       'share.hint': 'Scan with your phone camera on the same Wi-Fi network. Link is scoped to this file only.',
       'share.expiresIn': 'Expires in:',
@@ -1177,9 +1240,10 @@
       'toast.batchDeduplicated': 'Duplicate batch request deduplicated ({count} items)',
       'toast.folderOpen': 'Opened Downloads\\{cat}',
       'toast.folderFail': 'Could not open folder: {err}',
-      'toast.speedLimited': 'Speed limit: {mb} MB/s',
+      'toast.speedLimited': 'Speed limit: {rate}',
       'toast.speedUnlimited': 'Speed limit removed',
       'toast.speedFail': 'Could not set speed limit: {err}',
+      'toast.invalidSpeedLimit': 'Enter a valid KB/s speed limit',
       'toast.pausedCount': '{count} downloads paused',
       'toast.resumedCount': '{count} downloads started',
       'toast.clearedCount': '{count} completed items cleared',
@@ -1330,6 +1394,7 @@
         autoStopOutsideWindow: false
       },
       autoCapture: true,
+      confirmBeforeDownload: true,
       collisionPolicy: 'rename',
       language: 'tr',
       proxyUrl: '',
@@ -1488,6 +1553,9 @@
     const isLight = next === 'daylight-pearl';
     document.documentElement?.classList?.toggle('light', isLight);
     document.documentElement?.classList?.toggle('dark', !isLight);
+    if (isDesktopWebView()) {
+      try { window.chrome.webview.postMessage(isLight ? 'siphra:light' : 'siphra:dark'); } catch {}
+    }
     if (persist) {
       try { localStorage.setItem('siphra_accent_theme', next); } catch {}
     }
@@ -1527,6 +1595,49 @@
     const n = Number(bps || 0);
     if (!Number.isFinite(n) || n <= 0) return '-';
     return `${formatBytes(n)}/s`;
+  }
+
+  function getCompletedDurationMs(d) {
+    if (!d || d.status !== 'completed') return null;
+    const duration = Number(d.durationMs);
+    if (d.durationMs != null && d.durationMs !== '' && Number.isFinite(duration) && duration >= 0) return duration;
+    const elapsed = Number(d.elapsedMs);
+    if (Number.isFinite(elapsed) && elapsed > 0) return elapsed;
+    const completedAt = Number(d.completedAt);
+    if (!Number.isFinite(completedAt) || completedAt <= 0) return null;
+    for (const start of [Number(d.startedAt), Number(d.createdAt)]) {
+      if (Number.isFinite(start) && start > 0 && completedAt >= start) return completedAt - start;
+    }
+    return null;
+  }
+
+  function formatElapsedDuration(ms) {
+    const n = Number(ms);
+    if (ms == null || ms === '' || !Number.isFinite(n) || n < 0) return '-';
+    const isEn = state.lang === 'en';
+    if (n < 1000) return isEn ? '< 1s' : '< 1 sn';
+    const totalSec = Math.round(n / 1000);
+    const seconds = value => value + (isEn ? 's' : ' sn');
+    const minutes = value => value + (isEn ? 'm' : ' dk');
+    if (totalSec < 60) return seconds(totalSec);
+    const totalMin = Math.floor(totalSec / 60);
+    if (totalSec < 3600) {
+      const remS = totalSec % 60;
+      return minutes(totalMin) + (remS ? ' ' + seconds(remS) : '');
+    }
+    const hours = Math.floor(totalMin / 60) + (isEn ? 'h' : ' sa');
+    const remM = totalMin % 60;
+    return hours + (remM ? ' ' + minutes(remM) : '');
+  }
+
+  function getTimeCellData(d) {
+    if (isActiveStatus(d.status)) {
+      return { text: formatEta(d.etaSeconds), title: t('table.etaTooltip'), isDuration: false };
+    }
+    const durMs = getCompletedDurationMs(d);
+    if (durMs === null) return { text: '-', title: '', isDuration: false };
+    const text = formatElapsedDuration(durMs);
+    return { text, title: t('table.durationTooltip', { duration: text }), isDuration: true };
   }
 
   function formatEta(seconds) {
@@ -2201,6 +2312,20 @@
     const { event, data } = payload;
 
     switch (event) {
+      case 'pending_download':
+        if (data?.id && !pendingConfirmQueue.some(item => item.id === data.id)) {
+          pendingRevision++;
+          pendingConfirmQueue.push(data);
+          if (!isConfirmPopupMode && isDesktopWebView()) {
+            notifiedPopupIds.add(data.id);
+            try { window.chrome.webview.postMessage({ type: 'openConfirmPopup', id: data.id }); } catch {}
+          }
+          renderPendingDownload();
+        }
+        break;
+      case 'pending_download_resolved':
+        if (data?.id) removePendingDownload(data.id);
+        break;
       case 'queue_finished':
       case 'queue:finished':
         showPostAction(data || payload, payload.timestamp);
@@ -2209,6 +2334,7 @@
         if (!data?.token || data.token === pendingAction?.token) clearPostAction();
         break;
       case 'init':
+        syncPendingDownloads();
         restorePostAction(data);
         if (Array.isArray(data?.downloads)) {
           applyDownloadSnapshot(data.downloads);
@@ -2493,7 +2619,7 @@
       return name || null;
     }
     if (key === 'category') {
-      const cat = String(getCategoryMeta(d.category || d.categoryId).label || d.category || '').trim();
+      const cat = String(getCategoryMeta(d.categoryId || d.category).label || d.category || '').trim();
       return cat || null;
     }
     if (key === 'size') {
@@ -2514,9 +2640,12 @@
       return Number.isFinite(bps) && bps >= 0 ? bps : 0;
     }
     if (key === 'eta') {
-      if (!isActiveStatus(d.status)) return null;
-      const eta = d.etaSeconds;
-      return Number.isFinite(eta) && eta >= 0 ? eta : null;
+      if (isActiveStatus(d.status)) {
+        const eta = d.etaSeconds;
+        return Number.isFinite(eta) && eta >= 0 ? eta : null;
+      }
+      const durMs = getCompletedDurationMs(d);
+      return durMs !== null ? durMs / 1000 : null;
     }
     return null;
   }
@@ -2572,7 +2701,7 @@
           if (state.filterValue === 'completed' && d.status !== 'completed') return false;
           if (state.filterValue === 'failed' && !['failed', 'canceled'].includes(d.status)) return false;
         } else if (state.filterType === 'category') {
-          const catFolder = getCategoryMeta(d.category || d.categoryId).folder;
+          const catFolder = getCategoryMeta(d.categoryId || d.category).folder;
           if (catFolder.toLowerCase() !== state.filterValue.toLowerCase()) return false;
         }
 
@@ -2662,7 +2791,7 @@
       else if (d.status === 'completed') completed++;
       else if (d.status === 'failed' || d.status === 'canceled') failed++;
 
-      const folder = getCategoryMeta(d.category || d.categoryId).folder;
+      const folder = getCategoryMeta(d.categoryId || d.category).folder;
       catCounts[folder] = (catCounts[folder] || 0) + 1;
     }
 
@@ -2745,11 +2874,50 @@
     ws.className = `engine-pill ${state.wsConnected || state.health.online ? 'ready' : ''}`;
   }
 
+  function formatSpeedLimitRate(bps) {
+    const num = Number(bps) || 0;
+    if (num <= 0) return t('sidebar.unlimited');
+    if (num >= 1048576) {
+      const mb = num / 1048576;
+      return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB/s`;
+    }
+    return `${Math.max(1, Math.round(num / 1024))} KB/s`;
+  }
+
+  function syncSpeedPresetChips(kbps) {
+    const val = Math.max(0, Math.round(Number(kbps) || 0));
+    document.querySelectorAll('#set-speed-presets .speed-preset-chip').forEach((btn) => {
+      const preset = Number(btn.dataset.speedPresetKbps || 0);
+      btn.classList.toggle('active', preset === val);
+    });
+  }
+
   function syncSpeedLimiterSelect() {
     const sel = $('#quick-speed-limit');
-    const bps = String(state.settings.speedLimitBps || 0);
-    if (Array.from(sel.options).some((o) => o.value === bps)) {
-      sel.value = bps;
+    if (!sel) return;
+    const customWrap = $('#quick-speed-custom-wrap');
+    const customInput = $('#quick-speed-custom-input');
+    const bps = Math.max(0, Math.round(Number(state.settings.speedLimitBps || 0)));
+    syncSpeedPresetChips(Math.round(bps / 1024));
+    if (
+      customWrap &&
+      !customWrap.classList.contains('hidden') &&
+      (document.activeElement === customInput || document.activeElement === $('#btn-apply-custom-speed'))
+    ) {
+      return;
+    }
+    const bpsStr = String(bps);
+    const hasPreset = Array.from(sel.options).some((o) => o.value === bpsStr && o.value !== 'custom');
+    if (hasPreset) {
+      sel.value = bpsStr;
+      customWrap?.classList.add('hidden');
+    } else if (bps > 0) {
+      sel.value = 'custom';
+      if (customInput) customInput.value = String(Math.max(1, Math.round(bps / 1024)));
+      customWrap?.classList.remove('hidden');
+    } else {
+      sel.value = '0';
+      customWrap?.classList.add('hidden');
     }
   }
 
@@ -2771,14 +2939,23 @@
     $('#current-view-subtitle').textContent = t('table.itemsCount', { count });
   }
 
+  function isExpiredLink(task) {
+    if (task.status === 'expired_url') return true;
+    if (task.status !== 'failed') return false;
+    const message = [task.error?.message || task.error, task.errorCode, task.statusText, task.httpStatus].join(' ');
+    return /(?:^|\D)(?:403|410)(?!\d)|expired|süresi\s+dol/i.test(message);
+  }
+
   function buildRowActionsHtml(d) {
+    const expired = isExpiredLink(d);
     const canPause = isActiveStatus(d.status);
     const canResume = ['paused', 'queued', 'failed', 'expired_url', 'canceled'].includes(d.status);
     const isCompleted = d.status === 'completed';
     const canExtract = isArchiveExtractable(d);
-    const canReorder = !isCompleted && d.status !== 'canceled';
+    const canReorder = !expired && !isCompleted && d.status !== 'canceled';
     const curPriority = ['high', 'normal', 'low'].includes(d.priority) ? d.priority : 'normal';
     return `
+      ${expired ? `<button class="row-btn row-refresh" type="button" data-act="refresh-url" data-id="${escapeHtml(d.id)}">${escapeHtml(t('confirm.refreshBtn'))}</button>` : ''}
       <div class="row-actions">
         ${canReorder ? `
           <select class="row-priority-select" data-priority-id="${escapeHtml(d.id)}" title="${escapeHtml(t('addModal.priorityLabel'))}">
@@ -2800,7 +2977,7 @@
   }
 
   function getRowViewData(d) {
-    const cat = getCategoryMeta(d.category || d.categoryId);
+    const cat = getCategoryMeta(d.categoryId || d.category);
     const st = getStatusInfo(d.status);
     const pct = Math.max(0, Math.min(100, Number(d.progress || 0)));
     const host = extractHost(d.finalUrl || d.url);
@@ -2933,10 +3110,14 @@
           }
 
           const etaEl = tr.querySelector('.col-eta');
-          const etaText = isActiveStatus(d.status) ? formatEta(d.etaSeconds) : '-';
-          if (etaEl && etaEl.textContent !== etaText) etaEl.textContent = etaText;
+          if (etaEl) {
+            const time = getTimeCellData(d);
+            if (etaEl.textContent !== time.text) etaEl.textContent = time.text;
+            if (etaEl.title !== time.title) etaEl.title = time.title;
+            etaEl.classList.toggle('is-duration', time.isDuration);
+          }
 
-          const actionsKey = `${d.status}|${d.priority || 'normal'}|${isArchiveExtractable(d)}|${state.lang}`;
+          const actionsKey = `${d.status}|${d.priority || 'normal'}|${isArchiveExtractable(d)}|${isExpiredLink(d)}|${state.lang}`;
           if (tr.dataset.actionsKey !== actionsKey) {
             tr.dataset.status = d.status;
             tr.dataset.actionsKey = actionsKey;
@@ -2947,9 +3128,10 @@
       } else {
         tbody.innerHTML = rows.map((d) => {
           const v = getRowViewData(d);
+          const time = getTimeCellData(d);
           const isSelected = state.selectedIds.has(d.id);
           const isDrawerActive = state.activeDrawerId === d.id;
-          const actionsKey = `${d.status}|${d.priority || 'normal'}|${isArchiveExtractable(d)}|${state.lang}`;
+          const actionsKey = `${d.status}|${d.priority || 'normal'}|${isArchiveExtractable(d)}|${isExpiredLink(d)}|${state.lang}`;
           const statusLabel = (state.lang === 'tr' ? stripPictographs(d.statusText) : '') || v.st.label;
 
           return `
@@ -2979,7 +3161,7 @@
                 </div>
               </td>
               <td class="col-speed tabular">${buildSpeedCellHtml(d)}</td>
-              <td class="col-eta tabular">${escapeHtml(isActiveStatus(d.status) ? formatEta(d.etaSeconds) : '-')}</td>
+              <td class="col-eta tabular${time.isDuration ? ' is-duration' : ''}" title="${escapeHtml(time.title)}">${escapeHtml(time.text)}</td>
               <td class="col-cat">
                 <span class="cat-pill">
                   <span class="cat-dot" style="background:${v.cat.color}"></span>
@@ -3056,7 +3238,7 @@
     }
     drawer.classList.remove('hidden');
 
-    const cat = getCategoryMeta(task.category || task.categoryId);
+    const cat = getCategoryMeta(task.categoryId || task.category);
     const fmtBadge = $('#drawer-format-badge');
     fmtBadge.textContent = getExtensionBadge(task);
     fmtBadge.style.background = `${cat.color}1a`;
@@ -3090,8 +3272,23 @@
     $('#drawer-bytes').textContent = task.totalBytes
       ? `${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}`
       : `${formatBytes(task.downloadedBytes)} / ${t('common.unknown')}`;
-    $('#drawer-speed').textContent = isActiveStatus(task.status) ? formatSpeed(task.speedBps) : '-';
-    $('#drawer-eta').textContent = isActiveStatus(task.status) ? formatEta(task.etaSeconds) : '-';
+    const speedLabelEl = $('#drawer-speed-label');
+    const etaLabelEl = $('#drawer-eta-label');
+    if (task.status === 'completed') {
+      const durMs = getCompletedDurationMs(task);
+      const totalBytes = Number(task.totalBytes || task.downloadedBytes || 0);
+      if (etaLabelEl) etaLabelEl.textContent = t('drawer.duration');
+      $('#drawer-eta').textContent = formatElapsedDuration(durMs);
+      if (speedLabelEl) speedLabelEl.textContent = t('drawer.avgSpeed');
+      $('#drawer-speed').textContent = totalBytes > 0 && durMs !== null && durMs > 0
+        ? formatSpeed(totalBytes / (durMs / 1000))
+        : '-';
+    } else {
+      if (etaLabelEl) etaLabelEl.textContent = t('drawer.eta');
+      $('#drawer-eta').textContent = isActiveStatus(task.status) ? formatEta(task.etaSeconds) : '-';
+      if (speedLabelEl) speedLabelEl.textContent = t('drawer.liveSpeed');
+      $('#drawer-speed').textContent = isActiveStatus(task.status) ? formatSpeed(task.speedBps) : '-';
+    }
 
     const segs = Array.isArray(task.segments) ? task.segments : [];
     const activeCount = segs.filter((s) => s.status === 'downloading').length || (isActiveStatus(task.status) ? 1 : 0);
@@ -3724,10 +3921,164 @@
 
   // ---------- Modals & Actions ----------
 
+  // Live events and HTTP responses can arrive in either order.
+  let pendingConfirmQueue = [];
+  let pendingRevision = 0;
+  const notifiedPopupIds = new Set();
+  let pendingRequest = 0;
+  let pendingInitialSyncDone = false;
+  let displayedPendingId = null;
+  let submittingPendingId = null;
+  let folderEdited = false;
+  let previousFocus = null;
+
+  function renderPendingDownload() {
+    // The desktop main window delegates confirmation to ConfirmPopupForm.
+    if (!isConfirmPopupMode && isDesktopWebView()) return;
+    const item = pendingConfirmQueue[0];
+    const modal = $('#confirmDownloadModal');
+    if (!item) {
+      if (displayedPendingId) {
+        setPendingBusy(false);
+        closeModal(modal.id);
+        displayedPendingId = null;
+        previousFocus?.focus();
+        previousFocus = null;
+      }
+      if (isConfirmPopupMode && pendingInitialSyncDone) {
+        try { window.chrome?.webview?.postMessage({ type: 'confirmPopupEmpty' }); } catch {}
+      }
+      return;
+    }
+    const count = $('#confirmDownloadCount');
+    count.classList.toggle('hidden', pendingConfirmQueue.length < 2);
+    count.textContent = '1 / ' + pendingConfirmQueue.length;
+    if (displayedPendingId === item.id) return;
+
+    if (!displayedPendingId) previousFocus = document.activeElement;
+    displayedPendingId = item.id;
+    folderEdited = false;
+    const url = $('#confirmDownloadUrl');
+    url.textContent = url.title = item.url;
+    $('#confirmDownloadSize').textContent = item.totalSize > 0 ? formatBytes(item.totalSize) : t('common.unknown');
+    $('#confirmDownloadFilename').value = item.filename;
+    $('#confirmDownloadSaveDir').value = item.saveDir;
+    const select = $('#confirmDownloadCategory');
+    const options = categoryList().map(cat => {
+      const standard = CATEGORIES.find(c => c.id === categoryKey(cat));
+      return new Option(standard ? t('cat.' + standard.folder) : cat.folder, cat.folder);
+    });
+    if (!options.some(opt => opt.value === item.category)) {
+      options.unshift(new Option(item.category, item.category));
+    }
+    select.replaceChildren(...options);
+    select.value = item.category;
+    setPendingBusy(false);
+    modal.classList.remove('hidden');
+    $('#confirmDownloadFilename').focus();
+    if (isConfirmPopupMode) {
+      try { window.chrome?.webview?.postMessage({ type: 'confirmPopupReady' }); } catch {}
+    }
+  }
+
+  function setPendingBusy(busy) {
+    submittingPendingId = busy ? displayedPendingId : null;
+    $$('#confirmDownloadModal :is(button, input, select)').forEach(el => { el.disabled = busy; });
+    $('#confirmDownloadModal').setAttribute('aria-busy', String(busy));
+  }
+
+  function removePendingDownload(id) {
+    notifiedPopupIds.delete(id);
+    pendingRevision++;
+    pendingConfirmQueue = pendingConfirmQueue.filter(item => item.id !== id);
+    renderPendingDownload();
+  }
+
+  async function syncPendingDownloads() {
+    const request = ++pendingRequest;
+    const revision = pendingRevision;
+    let raced = false;
+    try {
+      const { items } = await apiFetch('/api/pending-downloads');
+      if (request !== pendingRequest) return;
+      // A live event raced the snapshot. Fetch again to include older waiting items.
+      if (revision !== pendingRevision) {
+        raced = true;
+        return syncPendingDownloads();
+      }
+      pendingConfirmQueue = items;
+      pendingInitialSyncDone = true;
+      if (!isConfirmPopupMode && isDesktopWebView()) {
+        if (items.length > 0 && !notifiedPopupIds.has(items[0].id)) {
+          notifiedPopupIds.add(items[0].id);
+          try { window.chrome.webview.postMessage({ type: 'openConfirmPopup', id: items[0].id }); } catch {}
+        } else if (items.length === 0) {
+          notifiedPopupIds.clear();
+        }
+      }
+      renderPendingDownload();
+    } catch {
+      if (request === pendingRequest && !state.authPromptOpen) showToast(t('downloadInfo.loadError'), 'error');
+    } finally {
+      if (!raced && request === pendingRequest) {
+        pendingInitialSyncDone = true;
+      }
+    }
+  }
+
+  function updatePendingFolder() {
+    const item = pendingConfirmQueue[0];
+    if (!item || folderEdited) return;
+    const folder = $('#confirmDownloadCategory').value;
+    const base = state.settings.baseDownloadDir || state.paths.baseDownloadDir;
+    const dir = $('#confirmDownloadSaveDir');
+    if (folder === item.category) dir.value = item.saveDir;
+    else if (base) {
+      const separator = base.includes('\\') ? '\\' : '/';
+      dir.value = categoryList().find(c => c.folder === folder)?.enabled === false
+        ? base : base.replace(/[\\/]+$/, '') + separator + folder;
+    }
+  }
+
+  async function submitPendingDownload(mode) {
+    const item = pendingConfirmQueue[0];
+    if (!item || submittingPendingId) return;
+    const cancel = mode === 'cancel';
+    const filename = $('#confirmDownloadFilename').value.trim();
+    const category = $('#confirmDownloadCategory').value;
+    const saveDir = $('#confirmDownloadSaveDir').value.trim();
+    if (!cancel && (!filename || !saveDir)) {
+      showToast(t('downloadInfo.required'), 'error');
+      return;
+    }
+    setPendingBusy(true);
+    try {
+      await apiFetch('/api/pending-downloads/' + encodeURIComponent(item.id) + (cancel ? '/cancel' : '/confirm'), {
+        method: 'POST',
+        body: cancel ? undefined : JSON.stringify({ mode, filename, category, saveDir })
+      });
+      removePendingDownload(item.id);
+    } catch {
+      if (displayedPendingId === item.id) {
+        setPendingBusy(false);
+        showToast(t('downloadInfo.actionError'), 'error');
+        syncPendingDownloads();
+      }
+    }
+  }
+
+  function bindPendingDownloads() {
+    $('#confirmDownloadSaveDir').addEventListener('input', () => { folderEdited = true; });
+    $('#confirmDownloadCategory').addEventListener('change', updatePendingFolder);
+    $('#confirmDownloadStart').addEventListener('click', () => submitPendingDownload('start'));
+    $('#confirmDownloadLater').addEventListener('click', () => submitPendingDownload('later'));
+    $('#confirmDownloadCancel').addEventListener('click', () => submitPendingDownload('cancel'));
+  }
+
   function openModal(id) {
     if (id !== 'modal-confirm' && id !== 'modal-auth') {
       $$('.modal-backdrop:not(.hidden)').forEach((m) => {
-        if (m.id !== id && m.id !== 'modal-auth') {
+        if (m.id !== id && m.id !== 'modal-auth' && m.id !== 'confirmDownloadModal') {
           if (m.id === 'modal-share') clearShareTimer();
           if (m.id === 'modal-playlist') playlistProbe?.abort();
           m.classList.add('hidden');
@@ -3908,17 +4259,12 @@
     }
 
     const categorySelect = $('#add-category-select');
-    if (state.settings.categories?.length) {
-      categorySelect.innerHTML = categoryList().filter(c => c.enabled !== false || categoryKey(c) === 'other')
+    categorySelect.innerHTML = '<option value="">' + escapeHtml(t('tracks.auto')) + '</option>' +
+      categoryList().filter(c => c.enabled !== false || categoryKey(c) === 'other')
         .map(c => `<option value="${escapeHtml(c.folder)}">${escapeHtml(c.folder)}</option>`).join('');
-    }
-    categorySelect.value = guessCategoryByExt('');
     const initialUrl = String(prefillUrl || '').trim();
     $('#add-url-input').value = initialUrl;
-    if (initialUrl) {
-      const guess = guessFileMetaFromUrl(initialUrl);
-      if (guess.category) $('#add-category-select').value = guess.category;
-    }
+    updatePlaylistAction(initialUrl);
     updateAddPathPreview();
 
     // Open modal instantaneously (0ms) — never block on clipboard I/O
@@ -3948,8 +4294,7 @@
           }
           if (isLikelyCompleteHttpUrl(trimmed)) {
             urlInput.value = trimmed;
-            const guess = guessFileMetaFromUrl(trimmed);
-            if (guess.category) $('#add-category-select').value = guess.category;
+            updatePlaylistAction(trimmed);
             updateAddPathPreview();
             if (autoProbe) probeUrlInModal({ silent: true, speculative: true });
           }
@@ -3962,7 +4307,10 @@
 
   function updateAddPathPreview() {
     const base = (state.settings.baseDownloadDir || 'Downloads').replace(/[\\/]+$/, '');
-    const cat = $('#add-category-select').value || 'Other';
+    const url = $('#add-url-input').value.trim();
+    const filename = $('#add-filename-input').value.trim();
+    const cat = $('#add-category-select').value ||
+      (filename.includes('.') ? guessCategoryByExt(filename.split('.').pop(), url) : guessFileMetaFromUrl(url).category);
     const fname = $('#add-filename-input').value.trim() || t('common.file');
     $('#add-path-preview').textContent = `${base}\\${cat}\\${fname}`;
   }
@@ -3972,6 +4320,10 @@
   async function probeUrlInModal(opts = {}) {
     const isSilent = Boolean(opts && opts.silent);
     const url = $('#add-url-input').value.trim();
+    if (playlistUrlKind(url) === 'playlist') {
+      if (!isSilent) openPlaylist(url);
+      return;
+    }
     if (!/^https?:\/\//i.test(url)) {
       if (!isSilent) showToast(t('toast.invalidHttpUrl'), 'error');
       return;
@@ -4050,7 +4402,6 @@
         if (res.title && !$('#add-filename-input').value.trim()) {
           $('#add-filename-input').value = `${res.title}.mp4`;
         }
-        $('#add-category-select').value = guessCategoryByExt('mp4', url);
 
         const qualities = Array.isArray(res.qualities) && res.qualities.length
           ? res.qualities
@@ -4079,7 +4430,6 @@
           const selQ = state.selectedQuality;
           if (selQ && (selQ.audioOnly || defaultIdx > 0)) {
             const baseTitle = (res.title || (selQ.audioOnly ? 'audio' : 'video')).replace(/\.(mp4|mkv|webm|mp3|m4a)$/i, '');
-            $('#add-category-select').value = guessCategoryByExt(selQ.audioOnly ? 'mp3' : 'mp4', url);
             $('#add-filename-input').value = `${baseTitle}.${selQ.ext || (selQ.audioOnly ? 'mp3' : 'mp4')}`;
           }
 
@@ -4090,7 +4440,6 @@
               const q = qualities[Number(card.dataset.qIdx)];
               state.selectedQuality = q;
               const baseTitle = (res.title || (q.audioOnly ? 'audio' : 'video')).replace(/\.(mp4|mkv|webm|mp3|m4a)$/i, '');
-              $('#add-category-select').value = guessCategoryByExt(q.audioOnly ? 'mp3' : 'mp4', url);
               $('#add-filename-input').value = `${baseTitle}.${q.ext || (q.audioOnly ? 'mp3' : 'mp4')}`;
               updateAddPathPreview();
             });
@@ -4111,12 +4460,6 @@
 
         if (res.filename || res.suggestedFilename) {
           $('#add-filename-input').value = res.filename || res.suggestedFilename;
-        }
-        if (res.category) {
-          const ref = String(res.category).toLowerCase();
-          const match = categoryList().find(c => c.enabled !== false &&
-            (categoryKey(c) === ref || c.folder.toLowerCase() === ref));
-          $('#add-category-select').value = match?.folder || guessCategoryByExt($('#add-filename-input').value.split('.').pop(), url);
         }
         if (!supportsRange) {
           $('#add-connections-slider').value = '1';
@@ -4193,6 +4536,7 @@
 
   function submitAddDownload(autoStart = true) {
     const url = $('#add-url-input').value.trim();
+    if (playlistUrlKind(url) === 'playlist') return openPlaylist(url);
     if (!/^https?:\/\//i.test(url)) {
       showToast(t('toast.invalidUrl'), 'error');
       return;
@@ -4215,7 +4559,7 @@
     const payload = {
       url,
       filename: $('#add-filename-input').value.trim() || undefined,
-      category: $('#add-category-select').value,
+      category: $('#add-category-select').value || undefined,
       connections: Number($('#add-connections-slider').value || 8),
       priority: $('#add-priority-select')?.value || 'normal',
       scheduledAt,
@@ -4272,11 +4616,35 @@
     });
   }
 
-  function selectedSubtitles() {
-    return [$('#add-sub-tr'), $('#add-sub-en')].filter(input => input.checked).map(input => input.value);
+  function playlistUrlKind(raw) {
+    let url;
+    try { url = new URL(raw); } catch { return null; }
+    if (!/^https?:$/.test(url.protocol)) return null;
+    const list = url.searchParams.get('list')?.trim();
+    const path = url.pathname;
+    if (list && (url.searchParams.get('v') || /^\/(watch|shorts|live|embed|video)\b/i.test(path) ||
+        /(^|\.)youtu\.be$/i.test(url.hostname) && path.length > 1)) return 'mixed';
+    if (/\/(playlists?|sets)(\/|$)/i.test(path)) return 'playlist';
+    if (!list) return null;
+    return path === '/' ? 'playlist' : 'mixed';
+  }
+
+  function updatePlaylistAction(url) {
+    const button = $('#btn-load-playlist');
+    const detected = Boolean(playlistUrlKind(url));
+    const label = button.querySelector('span');
+    label.dataset.i18n = detected ? 'playlist.detected' : 'playlist.load';
+    label.textContent = t(label.dataset.i18n);
+    button.classList.toggle('btn-primary-solid', detected);
+    button.classList.toggle('btn-ghost', !detected);
   }
 
   let playlistProbe = null;
+
+  function selectedSubtitles() {
+    return [$('#add-sub-tr'), $('#add-sub-en')].filter(input => input?.checked).map(input => input.value);
+  }
+
   let playlistBusy = false;
   let failedPlaylistUrl = null;
 
@@ -4368,7 +4736,7 @@
       }
       status.textContent = '';
       $('#playlist-name').textContent = playlist.title || extractHost(url);
-      $('#playlist-count').textContent = t('playlist.count', { n: seen.size });
+      $('#playlist-count').textContent = t(playlist.limitReached ? 'playlist.limit' : 'playlist.count', { n: seen.size });
       $('#playlist-items').replaceChildren(rows);
       $('#playlist-results').classList.remove('hidden');
       updatePlaylistSelection();
@@ -4388,7 +4756,12 @@
     if (playlistBusy || !selected.length) return;
     playlistBusy = true;
     const sourceUrl = failedPlaylistUrl || $('#playlist-url').value.trim();
-    const quality = $('#playlist-quality').value;
+    const quality = $('#playlist-quality').value || 'best';
+    const audioOnly = quality === 'audio-mp3' || quality === 'audio-m4a';
+    const subtitleLangs = audioOnly ? [] : selectedSubtitles();
+    const subtitles = subtitleLangs.length
+      ? { subtitleLangs, embedSubtitles: $('#add-embed-subs').checked }
+      : {};
     const button = $('#playlist-queue');
     const controls = $$('#modal-playlist input, #modal-playlist select, #modal-playlist .modal-body button');
     controls.forEach(el => { el.disabled = true; });
@@ -4403,7 +4776,7 @@
             method: 'POST',
             body: JSON.stringify({
               url: input.value, title: input.nextElementSibling.textContent, isMedia: true,
-              quality, audioOnly: quality === 'audio-mp3', autoStart: true, source: 'ui'
+              quality, audioOnly, ...subtitles, autoStart: true, source: 'ui'
             })
           });
           input.checked = false;
@@ -5182,8 +5555,9 @@
     }
     list.innerHTML = rules.map((r, idx) => {
       const enabled = r.enabled !== false;
-      const catOptions = DEFAULT_CATEGORIES_CONFIG.map((c) => {
-        const selected = String(r.category || r.folder || 'Other').toLowerCase() === c.folder.toLowerCase() ? 'selected' : '';
+      const folder = r.folder === r.category ? '' : (r.folder || '');
+      const catOptions = categoryList().map((c) => {
+        const selected = [c.folder.toLowerCase(), categoryKey(c)].includes(String(r.category || 'Other').toLowerCase()) ? 'selected' : '';
         return `<option value="${escapeHtml(c.folder)}" ${selected}>${escapeHtml(c.folder)}</option>`;
       }).join('');
       return `
@@ -5195,6 +5569,7 @@
           <input type="text" class="rule-domain-input" value="${escapeHtml(r.domainPattern || r.pattern || '')}" placeholder="${escapeHtml(t('settings.ruleDomainPlaceholder'))}" />
           <input type="text" class="rule-ext-input" value="${escapeHtml(Array.isArray(r.extensions) ? r.extensions.join(', ') : (r.extensionPattern || ''))}" placeholder="${escapeHtml(t('settings.ruleExtPlaceholder'))}" />
           <select class="rule-category-select">${catOptions}</select>
+          <input type="text" class="rule-folder-input" aria-label="${escapeHtml(t('settings.ruleFolder'))}" placeholder="${escapeHtml(t('settings.ruleFolder'))} (ISOs/Linux)" value="${escapeHtml(folder)}" />
           <input type="text" class="rule-tag-input" value="${escapeHtml(r.tag || '')}" placeholder="${escapeHtml(t('settings.ruleTagPlaceholder'))}" />
           <button type="button" class="row-btn danger rule-delete-btn" title="${escapeHtml(t('act.delete'))}">${iconSvg('trash', 12)}</button>
         </div>
@@ -5206,6 +5581,7 @@
     const list = $('#settings-custom-rules-list');
     if (!list) return;
     const current = collectCustomRulesFromDom();
+    if (!current) return;
     current.push({
       id: `rule_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       enabled: true,
@@ -5218,14 +5594,25 @@
   }
 
   function collectCustomRulesFromDom() {
-    return $$('#settings-custom-rules-list .custom-rule-row').map((row, idx) => {
+    const rows = Array.from($$('#settings-custom-rules-list .custom-rule-row') || []);
+    for (const row of rows) {
+      const input = row.querySelector('.rule-folder-input');
+      if (input?.value?.trim() && !sanitizeCustomRuleFolder(input.value)) {
+        switchSettingsTab('categories');
+        input.focus();
+        showToast(t('settings.ruleFolderError'), 'error');
+        return null;
+      }
+    }
+    return rows.map((row, idx) => {
       const id = row.dataset.ruleId || `rule_${idx}`;
       const enabled = row.querySelector('.rule-enabled-input')?.checked !== false;
       const domainPattern = row.querySelector('.rule-domain-input')?.value?.trim() || '';
       const extensionPattern = row.querySelector('.rule-ext-input')?.value?.trim() || '';
       const category = row.querySelector('.rule-category-select')?.value || 'Other';
       const tag = row.querySelector('.rule-tag-input')?.value?.trim() || '';
-      return { id, enabled, domainPattern, extensionPattern, category, folder: category, tag };
+      const folder = sanitizeCustomRuleFolder(row.querySelector('.rule-folder-input')?.value || '') || category;
+      return { id, enabled, domainPattern, extensionPattern, category, folder, tag };
     }).filter((r) => r.domainPattern || r.extensionPattern);
   }
 
@@ -5386,6 +5773,7 @@
     renderCustomCategoryRules(state.settings.customCategoryRules);
 
     $('#set-auto-capture').checked = state.settings.autoCapture !== false;
+    $('#settingConfirmBeforeDownload').checked = state.settings.confirmBeforeDownload !== false;
     if ($('#ext-pair-code-display')) $('#ext-pair-code-display').textContent = '-';
     renderExtensionPaths();
     renderExtensionStatusUI();
@@ -5737,6 +6125,7 @@
   }
 
   function bindEvents() {
+    bindPendingDownloads();
     bindListActions();
     for (const th of $$('th[data-sort-key]')) {
       const key = th.dataset.sortKey;
@@ -5833,18 +6222,74 @@
       renderDownloadTable();
     });
 
-    $('#quick-speed-limit').addEventListener('change', async (e) => {
-      const bps = Number(e.target.value || 0);
+    async function applyQuickSpeedLimitBps(bps) {
+      const cleanBps = Math.max(0, Math.round(Number(bps) || 0));
+      const cleanKbps = Math.round(cleanBps / 1024);
       try {
         await apiFetch('/api/settings', {
           method: 'POST',
-          body: JSON.stringify({ speedLimitBps: bps })
+          body: JSON.stringify({ speedLimitBps: cleanBps, globalSpeedLimitKbps: cleanKbps })
         });
-        state.settings.speedLimitBps = bps;
-        showToast(bps === 0 ? t('toast.speedUnlimited') : t('toast.speedLimited', { mb: (bps / 1048576).toFixed(0) }), 'info');
+        state.settings.speedLimitBps = cleanBps;
+        state.settings.globalSpeedLimitKbps = cleanKbps;
+        const setInput = $('#set-speed-limit');
+        if (setInput) setInput.value = String(cleanKbps);
+        syncSpeedLimiterSelect();
+        showToast(
+          cleanBps === 0
+            ? t('toast.speedUnlimited')
+            : t('toast.speedLimited', { rate: formatSpeedLimitRate(cleanBps) }),
+          'info'
+        );
       } catch (err) {
         showToast(t('toast.speedFail', { err: err.message }), 'error');
       }
+    }
+
+    $('#quick-speed-limit').addEventListener('change', async (e) => {
+      const val = e.target.value;
+      const customWrap = $('#quick-speed-custom-wrap');
+      const customInput = $('#quick-speed-custom-input');
+      if (val === 'custom') {
+        customWrap?.classList.remove('hidden');
+        if (customInput) {
+          const curKbps = Math.round((state.settings.speedLimitBps || 0) / 1024);
+          if (!customInput.value && curKbps > 0) customInput.value = String(curKbps);
+          customInput.focus();
+        }
+        return;
+      }
+      customWrap?.classList.add('hidden');
+      await applyQuickSpeedLimitBps(Number(val || 0));
+    });
+
+    $('#btn-apply-custom-speed')?.addEventListener('click', async () => {
+      const kbps = Math.round(Number($('#quick-speed-custom-input')?.value || 0));
+      if (!Number.isFinite(kbps) || kbps <= 0) {
+        showToast(t('toast.invalidSpeedLimit'), 'error');
+        return;
+      }
+      await applyQuickSpeedLimitBps(kbps * 1024);
+    });
+
+    $('#quick-speed-custom-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $('#btn-apply-custom-speed')?.click();
+      }
+    });
+
+    $('#set-speed-presets')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.speed-preset-chip');
+      if (!btn) return;
+      const kbps = Math.max(0, Math.round(Number(btn.dataset.speedPresetKbps || 0)));
+      const input = $('#set-speed-limit');
+      if (input) input.value = String(kbps);
+      syncSpeedPresetChips(kbps);
+    });
+
+    $('#set-speed-limit')?.addEventListener('input', (e) => {
+      syncSpeedPresetChips(Number(e.target.value || 0));
     });
 
     $('#btn-add-url').addEventListener('click', () => openAddModal());
@@ -5876,7 +6321,7 @@
     $('#btn-resume-all').addEventListener('click', async () => {
       try {
         const res = await apiFetch('/api/downloads/resume-all', { method: 'POST' });
-        const count = res.resumedCount > 0 ? res.resumedCount : (res.queuedCount ?? res.startedCount ?? 0);
+        const count = Math.max(Number(res.resumedCount || 0), Number(res.queuedCount ?? res.startedCount ?? 0));
         showToast(t('toast.resumedCount', { count }), 'success');
         refreshAll();
       } catch (err) {
@@ -5947,6 +6392,7 @@
         const act = actBtn.dataset.act;
         const task = state.downloads.find((d) => d.id === id);
         if (act === 'pause') await runTaskAction(id, 'pause');
+        else if (act === 'refresh-url') handleRefreshUrlModal(task);
         else if (act === 'resume') await runTaskAction(id, 'resume');
         else if (act === 'move-up') await reorderTaskQueue(id, 'up');
         else if (act === 'move-down') await reorderTaskQueue(id, 'down');
@@ -6163,7 +6609,7 @@
               pageUrl: stream.pageUrl,
               title: stream.pageTitle,
               headers: stream.headers || {},
-              category: isAudioStream ? 'Music' : 'Video',
+              fallbackCategory: isAudioStream ? 'Music' : 'Video',
               source: 'ui',
               autoStart: true
             })
@@ -6200,9 +6646,8 @@
       }
 
       const rawVal = $('#add-url-input').value.trim();
+      updatePlaylistAction(rawVal);
       if (isLikelyCompleteHttpUrl(rawVal)) {
-        const guess = guessFileMetaFromUrl(rawVal);
-        if (guess.category) $('#add-category-select').value = guess.category;
         updateAddPathPreview();
         urlInputDebounceTimer = setTimeout(() => {
           urlInputDebounceTimer = null;
@@ -6222,8 +6667,6 @@
       setTimeout(() => {
         const rawVal = $('#add-url-input').value.trim();
         if (isLikelyCompleteHttpUrl(rawVal)) {
-          const guess = guessFileMetaFromUrl(rawVal);
-          if (guess.category) $('#add-category-select').value = guess.category;
           updateAddPathPreview();
           probeUrlInModal({ silent: true, speculative: true });
         }
@@ -6441,6 +6884,7 @@
       });
 
       const customCategoryRules = collectCustomRulesFromDom();
+      if (!customCategoryRules) return;
       for (const field of $$('#bandwidth-schedule input[type="number"]')) {
         if (field.validity && !field.validity.valid) {
           switchSettingsTab('general');
@@ -6481,6 +6925,7 @@
         bandwidthSchedule,
         postDownloadAction: $('#set-post-download-action').value,
         autoCapture: $('#set-auto-capture').checked,
+        confirmBeforeDownload: $('#settingConfirmBeforeDownload').checked,
         launchOnStartup: $('#set-launch-startup') ? $('#set-launch-startup').checked : true,
         clipboardMonitor: $('#set-clipboard-monitor').checked,
         autoExtractArchives: $('#set-auto-extract').checked,
@@ -6577,6 +7022,7 @@
         if ($('#auth-token-input')) $('#auth-token-input').value = '';
         closeModal('modal-auth');
         await refreshAll();
+        syncPendingDownloads();
         connectLiveStream();
       } catch (err) {
         if (errEl) {
@@ -6648,7 +7094,7 @@
     });
     $$('.modal-backdrop').forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) {
+        if (e.target === backdrop && backdrop.id !== 'confirmDownloadModal') {
           if (backdrop.id === 'modal-share') clearShareTimer();
           if (backdrop.id === 'modal-auth') state.authPromptOpen = false;
           closeModal(backdrop.id);
@@ -6670,6 +7116,31 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (isConfirmPopupMode && !displayedPendingId && e.key === 'Escape') {
+        if (pendingInitialSyncDone && pendingConfirmQueue.length === 0) {
+          try { window.chrome?.webview?.postMessage({ type: 'confirmPopupEmpty' }); } catch {}
+        }
+        return;
+      }
+      if (displayedPendingId && !state.authPromptOpen) {
+        if (e.isComposing) return;
+        if (e.key === 'Escape' || (e.key === 'Enter' && e.target.tagName !== 'SELECT')) {
+          e.preventDefault();
+          if (!e.repeat) {
+            if (e.key === 'Escape') submitPendingDownload('cancel');
+            else if (e.target.tagName === 'BUTTON' && $('#confirmDownloadModal').contains(e.target)) e.target.click();
+            else submitPendingDownload('start');
+          }
+        } else if (e.key === 'Tab') {
+          const first = $('#confirmDownloadFilename');
+          const last = $('#confirmDownloadStart');
+          if (e.target === (e.shiftKey ? first : last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+        }
+        return;
+      }
       const obOverlay = $('#onboarding-overlay');
       const isOnboardingOpen = obOverlay && !obOverlay.classList.contains('hidden');
 
@@ -6985,6 +7456,7 @@
   }
 
   function syncStream() {
+    if (isConfirmPopupMode) return;
     if (!window.SiphraStream) return;
     const overlay = $('#onboarding-overlay');
     const wizard = !overlay.classList.contains('hidden');
@@ -7210,16 +7682,51 @@
 
   // ---------- Bootstrap ----------
   function init() {
+    if (isConfirmPopupMode) document.body.classList.add('popup-confirm');
     applyAccentTheme(state.accentTheme, false);
     applyLanguage(state.lang, false);
     bindEvents();
+    if (isConfirmPopupMode) {
+      refreshAll().then(syncPendingDownloads);
+      connectLiveStream();
+      return;
+    }
     bindOnboardingEvents();
     $('#btn-check-app-update').addEventListener('click', () => checkAppUpdate(true));
+    $('#btn-export-diagnostics')?.addEventListener('click', async () => {
+      const btn = $('#btn-export-diagnostics');
+      const statusEl = $('#diagnostics-export-status');
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = t('settings.exportingDiagnostics');
+      try {
+        const res = await apiFetch('/api/diagnostics');
+        const report = res && res.diagnostics ? res.diagnostics : res;
+        const ver = (report && report.app && report.app.version) ? report.app.version : '0.2.0-beta';
+        const fileName = `siphra-diagnostics-v${ver}.json`;
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (statusEl) statusEl.textContent = t('settings.diagnosticsExported', { file: fileName });
+        showToast(t('settings.diagnosticsExported', { file: fileName }), 'success');
+      } catch (err) {
+        const msg = t('settings.diagnosticsFailed', { err: err.message || 'error' });
+        if (statusEl) statusEl.textContent = msg;
+        showToast(msg, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
     checkAppUpdate(false);
     document.addEventListener('visibilitychange', syncStream);
     window.addEventListener?.('pagehide', () => window.SiphraStream?.mount(null));
     window.addEventListener?.('pageshow', syncStream);
-    refreshAll();
+    refreshAll().then(syncPendingDownloads);
     connectLiveStream();
     const params = new URLSearchParams(window.location.search);
     const addParam = params.get('add');

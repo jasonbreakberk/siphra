@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.2-alpha"
+  #define AppVersion "0.2.0-beta"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\release\staging\Siphra-Portable-win-x64"

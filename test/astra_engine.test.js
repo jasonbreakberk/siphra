@@ -181,8 +181,13 @@ test('revocation survives restart and blocks automatic pairing', async t => {
   assert.equal((await request('pair/clients/' + encodeURIComponent(client.clientId), null, 'DELETE')).revoked, true);
   await srv.close();
   const restarted = await startServer({ port: 0, dataDir });
-  try { assert.equal((await pair(restarted.url)).status, 403); }
-  finally { await restarted.close(); }
+  try {
+    const response = await pair(restarted.url);
+    assert.equal(response.status, 403);
+    const body = await response.json();
+    assert.equal(body.autoPairDisabled, true);
+    assert.equal(body.revoked, true);
+  } finally { await restarted.close(); }
 });
 
 test('YouTube mirror expansion prioritizes fvip VIP slot on regional mn fallback nodes', () => {

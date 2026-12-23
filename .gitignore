@@ -14,9 +14,14 @@ bin/yt-dlp
 bin/yt-dlp.exe
 bin/WebView2Loader.dll
 
-# Portable release zips (attach to GitHub Release v1.0.0)
+# Portable & installer release artifacts (attach to GitHub Releases)
 release/*.zip
+release/*.exe
 release/staging/
+
+# Secrets / local environment files
+.env
+.env.*
 
 # Heavy Reels video renders (keep local for DaVinci Resolve)
 marketing/assets/overlays/

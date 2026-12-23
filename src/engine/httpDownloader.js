@@ -3358,7 +3358,7 @@ class HttpDownloadJob extends EventEmitter {
     if (this._runningPromise) {
       return this._runningPromise;
     }
-    const p = this._execute().catch((err) => {
+    const p = this._execute().catch(async (err) => {
       err = categorizer.normalizeDiskError(err);
       if (
         this.status !== 'paused' &&
@@ -3366,7 +3366,7 @@ class HttpDownloadJob extends EventEmitter {
         this.status !== 'failed' &&
         this.status !== 'expired_url'
       ) {
-        this._failJob(err);
+        await this._failJob(err);
       }
       throw err;
     });
@@ -3387,7 +3387,7 @@ class HttpDownloadJob extends EventEmitter {
     // Yield one microtask so callers of `httpDownloader.start(task)` can attach `.on(...)` listeners synchronously
     await Promise.resolve();
 
-    if (this._isAbortedOrCanceled()) {
+    if (this._isAbortedOrCanceled() || this._pauseRequested) {
       return this.getSnapshot();
     }
 
@@ -5891,7 +5891,7 @@ class HttpDownloadJob extends EventEmitter {
         resp.res.on('error', reject);
       });
       const remoteBuf = Buffer.concat(chunks);
-      if (remoteBuf.length !== checkLen) return false;
+      if (total !== checkLen || remoteBuf.length !== checkLen) return false;
       return Buffer.compare(localBuf, remoteBuf) === 0;
     } finally {
       if (resp.res && !resp.res.destroyed) resp.res.destroy();
@@ -5917,6 +5917,8 @@ class HttpDownloadJob extends EventEmitter {
       await this.pause();
     }
 
+    if (this._published || this._isAbortedOrCanceled()) return this.getSnapshot();
+    if (this._jobAbortController.signal.aborted) this._jobAbortController = new AbortController();
     const oldInitialOrigin = getNormalizedOrigin(this.initialUrl || this.url);
     const newOrigin = getNormalizedOrigin(newUrl);
     const originChanged = Boolean(oldInitialOrigin && newOrigin && oldInitialOrigin !== newOrigin);
@@ -5984,7 +5986,7 @@ class HttpDownloadJob extends EventEmitter {
         try {
           overlapOk = await this._verifyByteOverlapWithUrl(
             probe.finalUrl || newUrl,
-            scopedProbeHeaders
+            scopeHeadersForUrl(scopedProbeHeaders, newOrigin, probe.finalUrl || newUrl)
           );
         } catch (_) {
           overlapOk = false;
@@ -6138,6 +6140,7 @@ class HttpDownloadJob extends EventEmitter {
 
     await this._saveSidecarDurable({ useCommitted: false, syncFileHandle: false }).catch(() => {});
 
+    this._destroyAgents();
     const snap = this.getSnapshot();
     this.emit('expired_url', err, snap);
     this.emit('expired', err, snap);
@@ -6395,6 +6398,17 @@ class HttpDownloader extends EventEmitter {
       globalBucket: this.globalBucket
     });
 
+    // Bridge tasks are persisted in the store. Resume must build a fresh job
+    // from that record (including the refreshed URL and headers).
+    if (options.releaseOnStop) {
+      const release = () => {
+        if (this.jobs.get(job.id) === job) this.jobs.delete(job.id);
+        const key = String(job.clientJobId);
+        if (this.jobsByClientId.get(key) === job) this.jobsByClientId.delete(key);
+        job._cleanupExternalSignal();
+      };
+      for (const event of ['paused', 'failed', 'completed']) job.once(event, release);
+    }
     this.jobs.set(job.id, job);
     if (job.clientJobId) {
       this.jobsByClientId.set(String(job.clientJobId), job);
@@ -6411,7 +6425,7 @@ class HttpDownloader extends EventEmitter {
       this.emit('download:failed', err, snap);
     });
     job.on('canceled', (snap) => {
-      this.jobs.delete(job.id);
+      if (this.jobs.get(job.id) === job) this.jobs.delete(job.id);
       if (job.clientJobId && this.jobsByClientId.get(String(job.clientJobId)) === job) {
         this.jobsByClientId.delete(String(job.clientJobId));
       }

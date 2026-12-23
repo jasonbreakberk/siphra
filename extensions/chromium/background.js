@@ -1660,7 +1660,9 @@
     return parts[parts.length - 1] || '';
   }
 
-  function hasPersistedDownload(response) {
+  function hasAcceptedHandoff(response) {
+    if (response?.ok === true && response.pending === true &&
+        typeof response.pendingId === 'string' && response.pendingId.trim()) return true;
     const id = response?.download?.id;
     return response?.ok === true && (
       (typeof id === 'string' && id.trim().length > 0) ||
@@ -1743,7 +1745,7 @@
       };
 
       const res = await fetchBridge('/api/downloads', 'POST', payload, 10000);
-      if (hasPersistedDownload(res)) {
+      if (hasAcceptedHandoff(res)) {
         await cancelAndEraseBrowserDownload(item.id);
         return true;
       }
@@ -1751,7 +1753,7 @@
       // Finding #28: On timeout or uncertain server error, verify /api/bridge/job/:clientJobId before resuming
       if (res && (res.timedOut || (typeof res.status === 'number' && res.status >= 500))) {
         const jobCheck = await fetchBridge(`/api/bridge/job/${encodeURIComponent(clientJobId)}`, 'GET', null, 1500);
-        if (hasPersistedDownload(jobCheck)) {
+        if (hasAcceptedHandoff(jobCheck)) {
           await cancelAndEraseBrowserDownload(item.id);
           return true;
         }

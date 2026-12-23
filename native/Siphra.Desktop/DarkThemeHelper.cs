@@ -14,18 +14,20 @@ internal static class DarkThemeHelper
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public static void EnableDarkTitleBar(IntPtr hwnd)
+    public static void EnableDarkTitleBar(IntPtr hwnd) => SetTitleBarTheme(hwnd, true);
+
+    public static void SetTitleBarTheme(IntPtr hwnd, bool isDark)
     {
         if (hwnd == IntPtr.Zero) return;
         try
         {
-            int useDark = 1;
+            int useDark = isDark ? 1 : 0;
             if (DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int)) != 0)
             {
                 DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
             }
             // Match #0E0E11 caption color on Windows 11 (COLORREF = 0x00BBGGRR)
-            int captionColor = 0x00110E0E;
+            int captionColor = isDark ? 0x00110E0E : unchecked((int)0xFFFFFFFF);
             DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
         }
         catch

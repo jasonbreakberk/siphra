@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
 using Siphra.Desktop;
 using Shell = Siphra.Desktop.Program;
 
@@ -25,6 +26,9 @@ internal static class Program
         Console.WriteLine("=== Siphra.Desktop Security & Lifecycle Verification Tests (#17, #22, #40) ===");
 
         RunTest("Finding #40: MainForm.IsAllowedNavigationUri strict validation", TestNavigationPolicy);
+        RunTest("Confirmation popup URL and navigation policy", TestPopupUrl);
+        RunTest("Confirmation popup desktop message allowlist", TestPopupMessages);
+        RunTest("Confirmation popup cancel, reopen-deferral, and nav-failure lifecycle guards", TestPopupLifecycleGuards);
         RunTest("Finding #40: Trusted app root & embedded node.exe isolation (no .. traversal / no PATH)", TestTrustedRootAndRuntime);
         RunTest("Finding #40: Manifest SHA-256 verification rejects tampered server/runtime", TestManifestVerification);
         RunTest("Finding #22: EngineManager.ParseHealthPayload rejects non-VoltDM / incomplete payloads", TestHealthPayloadParsing);
@@ -44,6 +48,89 @@ internal static class Program
         await RunAsyncTest("Tray commands authenticate loopback POSTs and handle failures", TestTrayCommandsAsync);
         Console.WriteLine($"Summary: {_passed} passed, {_failed} failed.");
         return _failed == 0 ? 0 : 1;
+    }
+
+    private static void TestPopupUrl()
+    {
+        const string origin = "http://127.0.0.1:45780";
+        foreach (var suffix in new[] { "", "/", "///" })
+        {
+            var url = ConfirmPopupForm.BuildPopupUrl(origin + suffix);
+            Assert(url == "http://127.0.0.1:45780/?popup=confirm", url);
+            Assert(MainForm.IsAllowedNavigationUri(url, 45780), "Popup navigation blocked");
+            Assert(!MainForm.IsAllowedNavigationUri(url, 45781), "Wrong port allowed");
+        }
+        foreach (var invalid in new[] { "", " \t " })
+        {
+            try { ConfirmPopupForm.BuildPopupUrl(invalid); }
+            catch (ArgumentException) { continue; }
+            throw new Exception("Blank base URL accepted");
+        }
+    }
+
+    private static void TestPopupMessages()
+    {
+        foreach (var type in new[] { "openConfirmPopup", "focusWindow", "confirmPopupReady", "confirmPopupEmpty" })
+        {
+            foreach (var json in new[] { JsonSerializer.Serialize(type), JsonSerializer.Serialize(new { type }),
+                         JsonSerializer.Serialize(new { type, id = "p-123" }) })
+                Assert(ConfirmPopupForm.ParseDesktopMessageType(json) == type, json);
+        }
+        foreach (var json in new string?[]
+        {
+            null, "", " \t ", "{broken", "null", "123", "{}", "{\"type\":123}",
+            "{\"type\":\"unknown\"}", "\"siphra:dark\"", "[\"tray\",1,2]"
+        })
+            Assert(ConfirmPopupForm.ParseDesktopMessageType(json) == null, $"Unexpected message accepted: {json}");
+    }
+
+    private static void TestPopupLifecycleGuards()
+    {
+        // Multi-pending X-close: advancing to next item must stay open; timeout must force-close; already resolved/disposed must not force-close.
+        Assert(!ConfirmPopupForm.ShouldForceCloseAfterCancel(PopupCancelOutcome.AdvancedToNext, isDisposed: false, isResolved: false),
+            "Advancing to next pending item must keep popup open");
+        Assert(ConfirmPopupForm.ShouldForceCloseAfterCancel(PopupCancelOutcome.TimedOut, isDisposed: false, isResolved: false),
+            "Timed-out cancel must force-close so user is never trapped");
+        Assert(!ConfirmPopupForm.ShouldForceCloseAfterCancel(PopupCancelOutcome.Empty, isDisposed: false, isResolved: true),
+            "Resolved empty cancel should not trigger redundant ForceClose");
+        Assert(!ConfirmPopupForm.ShouldForceCloseAfterCancel(PopupCancelOutcome.TimedOut, isDisposed: true, isResolved: false),
+            "Disposed popup must not call ForceClose");
+
+        // Close-vs-reopen race guard: any closing/resolved/cancel-in-progress/disposed state must defer reopen until FormClosed.
+        Assert(!ConfirmPopupForm.ShouldDeferPopupReopen(false, false, false, false, false, false),
+            "Active open popup should not defer reopen");
+        Assert(ConfirmPopupForm.ShouldDeferPopupReopen(true, false, false, false, false, false),
+            "Resolved popup must defer reopen");
+        Assert(ConfirmPopupForm.ShouldDeferPopupReopen(false, true, false, false, false, false),
+            "Force-closing popup must defer reopen");
+        Assert(ConfirmPopupForm.ShouldDeferPopupReopen(false, false, true, false, false, false),
+            "Scheduled-close popup must defer reopen");
+        Assert(ConfirmPopupForm.ShouldDeferPopupReopen(false, false, false, true, false, false),
+            "Cancel-in-progress popup must defer reopen");
+        Assert(ConfirmPopupForm.ShouldDeferPopupReopen(false, false, false, false, true, false),
+            "Disposed popup must defer reopen");
+
+        // Delayed confirmPopupReady guard: ignore once closing/resolved/disposed so queued reopen is never cleared.
+        Assert(ConfirmPopupForm.ShouldHandlePopupReady(false, false, false, false, false),
+            "Active popup must handle confirmPopupReady");
+        Assert(!ConfirmPopupForm.ShouldHandlePopupReady(true, false, false, false, false),
+            "Resolved popup must ignore delayed confirmPopupReady");
+        Assert(!ConfirmPopupForm.ShouldHandlePopupReady(false, true, false, false, false),
+            "Force-closing popup must ignore delayed confirmPopupReady");
+        Assert(!ConfirmPopupForm.ShouldHandlePopupReady(false, false, true, false, false),
+            "Closing popup must ignore delayed confirmPopupReady");
+        Assert(!ConfirmPopupForm.ShouldHandlePopupReady(false, false, false, true, false),
+            "Disposed popup must ignore delayed confirmPopupReady");
+
+        // NavigationCompleted failure fallback: close on real load failure, stay open on successful load or cancelled external nav on loopback page.
+        Assert(!ConfirmPopupForm.ShouldCloseOnNavigationCompleted(true, CoreWebView2WebErrorStatus.Unknown, "http://127.0.0.1:45780/?popup=confirm", 45780),
+            "Successful navigation must not close popup");
+        Assert(ConfirmPopupForm.ShouldCloseOnNavigationCompleted(false, CoreWebView2WebErrorStatus.CannotConnect, "http://127.0.0.1:45780/?popup=confirm", 45780),
+            "Failed loopback load must close popup instead of hanging blank");
+        Assert(ConfirmPopupForm.ShouldCloseOnNavigationCompleted(false, CoreWebView2WebErrorStatus.OperationCanceled, "about:blank", 45780),
+            "Cancelled initial navigation off loopback must close popup");
+        Assert(!ConfirmPopupForm.ShouldCloseOnNavigationCompleted(false, CoreWebView2WebErrorStatus.OperationCanceled, "http://127.0.0.1:45780/?popup=confirm", 45780),
+            "Blocked external link cancellation on live loopback popup must keep popup open");
     }
 
     private static void RunTest(string name, Action test)
@@ -544,9 +631,9 @@ internal static class Program
     private static void TestDesktopVersion()
     {
         var assembly = typeof(MainForm).Assembly;
-        Assert(MainForm.TrayTooltip == "Siphra v0.1.2-alpha", "Unexpected tray version");
-        Assert(assembly.GetName().Version?.ToString() == "0.1.2.0", "Unexpected assembly version");
-        Assert(assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version == "0.1.2.0", "Unexpected file version");
+        Assert(MainForm.TrayTooltip == "Siphra v0.2.0-beta", "Unexpected tray version");
+        Assert(assembly.GetName().Version?.ToString() == "0.2.0.0", "Unexpected assembly version");
+        Assert(assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version == "0.2.0.0", "Unexpected file version");
     }
 
     private static async Task TestTrayCommandsAsync()

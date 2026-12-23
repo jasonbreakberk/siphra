@@ -20,6 +20,9 @@ internal sealed class MainForm : Form
 
     private readonly EngineManager _engine = new();
     private readonly WebView2 _webView = new();
+    private CoreWebView2Environment? _webViewEnv;
+    private ConfirmPopupForm? _confirmPopup;
+    private bool _reopenConfirmPopup;
     private readonly NotifyIcon _trayIcon = new();
     private readonly ContextMenuStrip _trayMenu = new();
     private ToolStripMenuItem? _autostartMenuItem;
@@ -38,8 +41,8 @@ internal sealed class MainForm : Form
     private bool _healthCheckInProgress;
 
     private int _healthFailures;
-    private static readonly Color DarkBackground = Color.FromArgb(8, 9, 13);
-    private static readonly Color LightBackground = Color.FromArgb(246, 247, 251);
+    internal static readonly Color DarkBackground = Color.FromArgb(8, 9, 13);
+    internal static readonly Color LightBackground = Color.FromArgb(246, 247, 251);
     private static string ThemeFile => Path.Combine(
         EngineManager.FindProjectRootStatic() ?? AppContext.BaseDirectory, "data", "desktop-theme.txt");
 
@@ -108,7 +111,7 @@ internal sealed class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        DarkThemeHelper.EnableDarkTitleBar(Handle);
+        DarkThemeHelper.SetTitleBarTheme(Handle, BackColor != LightBackground);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -133,6 +136,7 @@ internal sealed class MainForm : Form
         if (!_isShuttingDown)
         {
             _isShuttingDown = true;
+            CloseConfirmPopup();
             _forceExit = true;
             _healthCheckTimer.Stop();
             _trayIcon.Visible = false;
@@ -147,6 +151,7 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             _isShuttingDown = true;
+            CloseConfirmPopup();
             _healthCheckTimer.Stop();
             _healthCheckTimer.Dispose();
             _cts.Cancel();
@@ -475,73 +480,19 @@ internal sealed class MainForm : Form
 
             try
             {
-                var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
-                await _webView.EnsureCoreWebView2Async(env);
+                _webViewEnv = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+                await _webView.EnsureCoreWebView2Async(_webViewEnv);
             }
             catch (Exception firstEx)
             {
                 WriteUiLog($"Primary WebView2 folder busy ({firstEx.Message}); retrying with isolated session folder...");
                 string fallbackFolder = Path.Combine(baseDataDir, $"webview2-session-{Environment.ProcessId}");
                 Directory.CreateDirectory(fallbackFolder);
-                var env2 = await CoreWebView2Environment.CreateAsync(null, fallbackFolder);
-                await _webView.EnsureCoreWebView2Async(env2);
+                _webViewEnv = await CoreWebView2Environment.CreateAsync(null, fallbackFolder);
+                await _webView.EnsureCoreWebView2Async(_webViewEnv);
             }
 
-            var settings = _webView.CoreWebView2.Settings;
-            settings.IsStatusBarEnabled = false;
-            settings.AreDefaultContextMenusEnabled = true;
-            settings.IsZoomControlEnabled = false;
-            settings.AreBrowserAcceleratorKeysEnabled = true;
-
-            // Attach desktop admin token strictly to loopback engine origin requests (never leaked to external origins).
-            _webView.CoreWebView2.AddWebResourceRequestedFilter($"{_engine.BaseUrl}/*", CoreWebView2WebResourceContext.All);
-            _webView.CoreWebView2.WebResourceRequested += (_, args) =>
-            {
-                if (!IsLoopbackEngineHttpUri(args.Request.Uri, _engine.ExpectedPort))
-                {
-                    return;
-                }
-                args.Request.Headers.SetHeader("X-Siphra-Client", "siphra-desktop");
-                args.Request.Headers.SetHeader("X-VoltDM-Client", "voltdm-desktop");
-                string? token = EngineManager.ReadAdminApiToken(_engine.ProjectRoot);
-                if (!string.IsNullOrWhiteSpace(token))
-                {
-                    args.Request.Headers.SetHeader("X-Siphra-Token", token);
-                    args.Request.Headers.SetHeader("X-VoltDM-Token", token);
-                }
-            };
-
-            _webView.CoreWebView2.PermissionRequested += (_, args) =>
-            {
-                if (args.PermissionKind == CoreWebView2PermissionKind.ClipboardRead &&
-                    IsLoopbackEngineHttpUri(args.Uri, _engine.ExpectedPort))
-                {
-                    args.State = CoreWebView2PermissionState.Allow;
-                }
-                else
-                {
-                    args.State = CoreWebView2PermissionState.Deny;
-                }
-                args.Handled = true;
-            };
-
-            _webView.CoreWebView2.ContextMenuRequested += (_, args) =>
-            {
-                // Allow native Cut/Copy/Paste inside editable fields; suppress browser menus elsewhere
-                if (!args.ContextMenuTarget.IsEditable)
-                {
-                    args.Handled = true;
-                    return;
-                }
-                for (int i = args.MenuItems.Count - 1; i >= 0; i--)
-                {
-                    string name = args.MenuItems[i].Name ?? string.Empty;
-                    if (name is "inspectElement" or "saveAs" or "print" or "viewSource" or "share" or "back" or "forward" or "reload")
-                    {
-                        args.MenuItems.RemoveAt(i);
-                    }
-                }
-            };
+            ConfigureWebView(_webView.CoreWebView2, _engine);
 
             _webView.CoreWebView2.ProcessFailed += (_, args) =>
             {
@@ -574,26 +525,33 @@ internal sealed class MainForm : Form
             _webView.CoreWebView2.WebMessageReceived += (_, args) =>
             {
                 if (!IsLoopbackEngineHttpUri(args.Source, _engine.ExpectedPort)) return;
-                if (args.WebMessageAsJson.StartsWith("[", StringComparison.Ordinal))
+                var json = args.WebMessageAsJson;
+                switch (ConfirmPopupForm.ParseDesktopMessageType(json))
                 {
-                    using var message = JsonDocument.Parse(args.WebMessageAsJson);
-                    var data = message.RootElement;
-                    if (data.GetArrayLength() == 3 && data[0].ValueKind == JsonValueKind.String && data[0].ValueEquals("tray"))
-                        _trayIcon.Text = FormatTrayTooltip(ReadCount(data[1]), ReadCount(data[2]));
+                    case "openConfirmPopup":
+                        ShowConfirmPopup();
+                        return;
+                    case "focusWindow":
+                        RestoreWindow();
+                        return;
+                }
+                if (ParseTheme(json) is string theme)
+                {
+                    ApplyTheme(theme);
+                    _confirmPopup?.ApplyTheme(theme);
                     return;
                 }
+                try
+                {
+                    using var message = JsonDocument.Parse(json);
+                    var data = message.RootElement;
+                    if (data.ValueKind == JsonValueKind.Array && data.GetArrayLength() == 3 &&
+                        data[0].ValueKind == JsonValueKind.String && data[0].ValueEquals("tray"))
+                        _trayIcon.Text = FormatTrayTooltip(ReadCount(data[1]), ReadCount(data[2]));
+                }
+                catch (JsonException) { }
                 static int ReadCount(JsonElement el) =>
                     el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int n) ? n : 0;
-                var theme = args.WebMessageAsJson switch
-                {
-                    "\"siphra:light\"" => "light",
-                    "\"siphra:dark\"" => "dark",
-                    _ => null
-                };
-                if (theme == null) return;
-                BackColor = _webView.DefaultBackgroundColor = theme == "light" ? LightBackground : DarkBackground;
-                try { File.WriteAllText(ThemeFile, theme); }
-                catch (Exception ex) { WriteUiLog($"Theme cache: {ex.Message}"); }
             };
             _webView.CoreWebView2.NavigationCompleted += async (_, args) =>
             {
@@ -603,26 +561,7 @@ internal sealed class MainForm : Form
                 await ShowPendingDialogAsync();
                 try
                 {
-                    await _webView.ExecuteScriptAsync("""
-                        (() => {
-                          const root = document.documentElement;
-                          let lastTheme;
-                          const report = () => {
-                            const light = [root, document.body].some(el =>
-                              el.dataset.theme === 'light' || el.matches('.light,.theme-light,.light-theme'));
-                            const theme = light ? 'siphra:light' : 'siphra:dark';
-                            if (lastTheme === theme) return;
-                            lastTheme = theme;
-                            window.chrome.webview.postMessage(theme);
-                          };
-                          const observer = new MutationObserver(report);
-                          for (const el of [root, document.body])
-                            observer.observe(el, { attributeFilter: ['class', 'data-theme'] });
-                          report();
-                          if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-                            document.getElementById('app')?.animate([{opacity:0}, {opacity:1}], 140);
-                        })();
-                        """);
+                    await _webView.ExecuteScriptAsync(ThemeReporterScript);
                 }
                 catch (Exception ex) { WriteUiLog($"Theme initialization: {ex.Message}"); }
             };
@@ -640,6 +579,147 @@ internal sealed class MainForm : Form
                 MessageBoxIcon.Error);
             ExitApplication();
         }
+    }
+
+    private void ShowConfirmPopup()
+    {
+        if (_isShuttingDown || IsDisposed || _webViewEnv == null) return;
+        if (_confirmPopup is { IsDisposed: false } existing)
+        {
+            if (existing.IsClosingOrResolved)
+            {
+                _reopenConfirmPopup = true;
+                return;
+            }
+            existing.BringPopupToFront();
+            return;
+        }
+
+        _reopenConfirmPopup = false;
+        var popup = new ConfirmPopupForm(_engine, _webViewEnv, BackColor, Icon, ApplyTheme, WriteUiLog,
+            () => _reopenConfirmPopup = false);
+        _confirmPopup = popup;
+        popup.FormClosed += (_, _) =>
+        {
+            if (ReferenceEquals(_confirmPopup, popup)) _confirmPopup = null;
+            if (_reopenConfirmPopup && !_isShuttingDown && !IsDisposed)
+            {
+                _reopenConfirmPopup = false;
+                if (IsHandleCreated) BeginInvoke(ShowConfirmPopup);
+            }
+        };
+        popup.Show();
+        popup.BringPopupToFront();
+    }
+
+    private void CloseConfirmPopup()
+    {
+        _reopenConfirmPopup = false;
+        var popup = _confirmPopup;
+        _confirmPopup = null;
+        if (popup == null || popup.IsDisposed) return;
+        try
+        {
+            popup.ForceClose();
+            if (!popup.IsDisposed) popup.Dispose();
+        }
+        catch { }
+    }
+
+    internal static string? ParseTheme(string json) => json switch
+    {
+        "\"siphra:light\"" => "light",
+        "\"siphra:dark\"" => "dark",
+        _ => null
+    };
+
+    private void ApplyTheme(string theme)
+    {
+        if (_isShuttingDown || IsDisposed) return;
+        BackColor = _webView.DefaultBackgroundColor = theme == "light" ? LightBackground : DarkBackground;
+        if (IsHandleCreated) DarkThemeHelper.SetTitleBarTheme(Handle, theme != "light");
+        try { File.WriteAllText(ThemeFile, theme); }
+        catch (Exception ex) { WriteUiLog($"Theme cache: {ex.Message}"); }
+    }
+
+    internal const string ThemeReporterScript = """
+        (() => {
+          const root = document.documentElement;
+          let lastTheme;
+          const report = () => {
+            const light = [root, document.body].some(el =>
+              el.dataset.theme === 'light' || el.matches('.light,.theme-light,.light-theme'));
+            const theme = light ? 'siphra:light' : 'siphra:dark';
+            if (lastTheme === theme) return;
+            lastTheme = theme;
+            window.chrome.webview.postMessage(theme);
+          };
+          const observer = new MutationObserver(report);
+          for (const el of [root, document.body])
+            observer.observe(el, { attributeFilter: ['class', 'data-theme'] });
+          report();
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+            document.getElementById('app')?.animate([{opacity:0}, {opacity:1}], 140);
+        })();
+        """;
+
+    internal static void ConfigureWebView(CoreWebView2 core, EngineManager engine)
+    {
+        var settings = core.Settings;
+        settings.IsStatusBarEnabled = false;
+        settings.AreDefaultContextMenusEnabled = true;
+        settings.IsZoomControlEnabled = false;
+        settings.AreBrowserAcceleratorKeysEnabled = true;
+
+        // Attach desktop admin token strictly to loopback engine origin requests (never leaked to external origins).
+        core.AddWebResourceRequestedFilter($"{engine.BaseUrl}/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, args) =>
+        {
+            if (!IsLoopbackEngineHttpUri(args.Request.Uri, engine.ExpectedPort))
+            {
+                return;
+            }
+            args.Request.Headers.SetHeader("X-Siphra-Client", "siphra-desktop");
+            args.Request.Headers.SetHeader("X-VoltDM-Client", "voltdm-desktop");
+            string? token = EngineManager.ReadAdminApiToken(engine.ProjectRoot);
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                args.Request.Headers.SetHeader("X-Siphra-Token", token);
+                args.Request.Headers.SetHeader("X-VoltDM-Token", token);
+            }
+        };
+
+        core.PermissionRequested += (_, args) =>
+        {
+            if (args.PermissionKind == CoreWebView2PermissionKind.ClipboardRead &&
+                IsLoopbackEngineHttpUri(args.Uri, engine.ExpectedPort))
+            {
+                args.State = CoreWebView2PermissionState.Allow;
+            }
+            else
+            {
+                args.State = CoreWebView2PermissionState.Deny;
+            }
+            args.Handled = true;
+        };
+
+        core.ContextMenuRequested += (_, args) =>
+        {
+            // Allow native Cut/Copy/Paste inside editable fields; suppress browser menus elsewhere
+            if (!args.ContextMenuTarget.IsEditable)
+            {
+                args.Handled = true;
+                return;
+            }
+            for (int i = args.MenuItems.Count - 1; i >= 0; i--)
+            {
+                string name = args.MenuItems[i].Name ?? string.Empty;
+                if (name is "inspectElement" or "saveAs" or "print" or "viewSource" or "share" or "back" or "forward" or "reload")
+                {
+                    args.MenuItems.RemoveAt(i);
+                }
+            }
+        };
     }
 
     internal static bool IsAllowedNavigationUri(string? rawUri, int expectedPort)
@@ -665,7 +745,7 @@ internal sealed class MainForm : Form
                string.IsNullOrEmpty(uri.UserInfo);
     }
 
-    private static void OpenExternalUrl(string? uri)
+    internal static void OpenExternalUrl(string? uri)
     {
         if (string.IsNullOrWhiteSpace(uri)) return;
         if (!Uri.TryCreate(uri, UriKind.Absolute, out Uri? parsed)) return;
@@ -738,6 +818,7 @@ internal sealed class MainForm : Form
     {
         if (_isShuttingDown) return;
         _isShuttingDown = true;
+        CloseConfirmPopup();
         _forceExit = true;
 
         _healthCheckTimer.Stop();

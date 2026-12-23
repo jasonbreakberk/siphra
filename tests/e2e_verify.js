@@ -1313,6 +1313,7 @@ async function runAllTests() {
     });
     assert.strictEqual(badAutoInstRes.statusCode, 400, `Expected 400 for invalid X-Siphra-Client-Instance, got ${badAutoInstRes.statusCode}`);
 
+    const runId = crypto.randomBytes(4).toString('hex');
     const zenAutoPairRes = await apiRequest(
       apiBase,
       'POST',
@@ -1323,7 +1324,7 @@ async function runAllTests() {
         Origin: 'moz-extension://e2e-zen-test-origin-uuid',
         'X-VoltDM-Token': '',
         'X-Siphra-Client': 'siphra-extension',
-        'X-Siphra-Client-Instance': 'e2e_zen_inst_001'
+        'X-Siphra-Client-Instance': `e2e_zen_${runId}`
       }
     );
     assert.strictEqual(zenAutoPairRes.statusCode, 200, `Zen auto-pair failed: ${JSON.stringify(zenAutoPairRes.body)}`);
@@ -1346,7 +1347,7 @@ async function runAllTests() {
         Origin: 'chrome-extension://e2echromiumtestoriginabcdefghij',
         'X-VoltDM-Token': '',
         'X-Siphra-Client': 'siphra-extension',
-        'X-Siphra-Client-Instance': 'e2e_chr_inst_001'
+        'X-Siphra-Client-Instance': `e2e_chr_${runId}`
       }
     );
     assert.strictEqual(chrAutoPairRes.statusCode, 200, `Chromium auto-pair failed: ${JSON.stringify(chrAutoPairRes.body)}`);
@@ -1425,7 +1426,8 @@ async function runAllTests() {
         url: 'https://1.1.1.1/voltdm_e2e_zen_owned.bin',
         filename: 'voltdm_e2e_zen_owned.bin',
         clientJobId: zenClientJobId,
-        source: 'browser-intercept',
+        // Popup requests retain Zen's token ownership without triggering intercept confirmation.
+        source: 'extension-popup',
         autoStart: false
       },
       { 'X-VoltDM-Token': zenToken, Origin: 'moz-extension://e2e-zen-test-origin-uuid' }
@@ -1676,6 +1678,12 @@ async function runAllTests() {
       const expectedHash = sha256Buffer(fixture.categoryPayloads[item.ext]);
       const actualHash = sha256File(doneTask.savePath);
       assert.strictEqual(actualHash, expectedHash, `SHA-256 mismatch for .${item.ext}`);
+
+      // The Add modal probes this MP4 later and needs the original name available.
+      if (item.ext === 'mp4') {
+        fs.unlinkSync(doneTask.savePath);
+        filesToCleanup.delete(doneTask.savePath);
+      }
 
       recordResult(
         '5. IDM Folder Categorization',
@@ -2616,7 +2624,8 @@ async function runAllTests() {
       elementsById.get('add-url-input').value = `${fixture.baseUrl}/samples/voltdm_e2e_test.mp4`;
       elementsById.get('btn-probe-url').click();
       await sleep(150);
-      assert.strictEqual(elementsById.get('add-category-select').value, 'Video');
+      assert.ok(elementsById.get('add-path-preview').textContent.includes('\\Video\\voltdm_e2e_test.mp4'));
+      assert.strictEqual(elementsById.get('add-category-select').value, '');
 
       // 3. Test opening "Ayarlar & Eklenti Kurulum Rehberi" modal (#btn-settings -> #modal-settings)
       assert.strictEqual(elementsById.get('modal-settings').classList.contains('hidden'), true);

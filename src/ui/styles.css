@@ -902,6 +902,37 @@ code {
   color: var(--text-muted);
 }
 
+.speedo-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mini-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.speed-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.speed-preset-chip.active {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
 .mini-select {
   height: 24px;
   background: var(--bg-input);
@@ -1073,7 +1104,8 @@ code {
 .col-size { width: 132px; }
 .col-progress { width: 185px; }
 .col-speed { width: 138px; }
-.col-eta { width: 82px; }
+.col-eta { width: 96px; }
+.col-eta.is-duration { color: var(--text-secondary); }
 .col-cat { width: 112px; }
 .col-actions { width: 124px; text-align: right !important; }
 
@@ -1257,6 +1289,16 @@ tr.is-optimistic {
   background: var(--bg-active);
   color: var(--text-primary);
 }
+.row-btn.row-refresh {
+  display: flex;
+  width: 100%;
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.row-btn.row-refresh:hover { background: var(--status-warning); color: var(--bg-elevated); }
 .row-btn.danger:hover {
   background: var(--status-danger-soft);
   color: #FCA5A5;
@@ -1838,6 +1880,39 @@ tr.is-optimistic {
 }
 
 .modal-sm { max-width: 440px; }
+
+#confirmDownloadModal { z-index: 170; }
+body:has(#confirmDownloadModal:not(.hidden)) :is(.toast-container, #modal-auth) { z-index: 180; }
+#confirmDownloadModal .modal-footer { flex-wrap: wrap; justify-content: flex-end; padding-top: 14px; }
+#confirmDownloadCancel { margin-right: auto; }
+.download-info-source {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+}
+#confirmDownloadUrl {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+  color: var(--text-secondary);
+  font: 12px/1.5 Consolas, monospace;
+}
+.download-info-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft, rgba(143, 211, 232, 0.12));
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .modal-md { max-width: 540px; }
 .modal-lg { max-width: 680px; }
 .modal-xl { max-width: 920px; }
@@ -2696,7 +2771,7 @@ body:has(.modal-backdrop:not(.hidden)) .toast-container { bottom: auto; top: 8px
 
 .custom-rule-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) 120px 80px 28px;
+  grid-template-columns: 36px minmax(0, 1.3fr) minmax(0, 1fr) 100px 28px;
   gap: 8px;
   align-items: center;
   padding: 7px 9px;
@@ -2704,6 +2779,9 @@ body:has(.modal-backdrop:not(.hidden)) .toast-container { bottom: auto; top: 8px
   background: var(--bg-input);
   border: 1px solid var(--border-hairline);
 }
+
+.custom-rule-row .rule-folder-input { grid-column: 2 / 4; }
+.custom-rule-row .rule-delete-btn { grid-column: 5; grid-row: 1; }
 
 .custom-rule-row input[type="text"],
 .custom-rule-row select {
@@ -4664,3 +4742,33 @@ html.light .brand-svg { background: #08090D; border-radius: 5px; }
   letter-spacing: 0.01em;
   user-select: text;
 }
+
+body.popup-confirm { overflow: hidden; background: var(--bg-elevated); }
+body.popup-confirm > :not(#confirmDownloadModal):not(.toast-container) { display: none !important; }
+body.popup-confirm #confirmDownloadModal {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  background: var(--bg-elevated);
+  backdrop-filter: none;
+  animation: none;
+}
+body.popup-confirm #confirmDownloadModal .modal {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: 100vh;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  animation: none;
+}
+body.popup-confirm #confirmDownloadModal .modal-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+body.popup-confirm #confirmDownloadModal .modal-footer { margin-top: auto; }
+html.light body.popup-confirm #confirmDownloadModal { background: var(--bg-elevated); }
+html.light body.popup-confirm #confirmDownloadModal .modal { box-shadow: none; }

@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const { sanitizeCustomRuleFolder } = require('../ui/ruleFolder');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
@@ -311,7 +312,10 @@ function assertSafeDirectoryNoSymlinkSync(targetPath, rootDir = null) {
       throw err;
     }
     const rel = path.relative(resolvedRoot, resolvedTarget);
-    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+    if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+      throw Object.assign(new Error('Hedef dizin indirme klasörü dışında'), { code: 'ERR_PATH_ESCAPE' });
+    }
+    if (rel) {
       const parts = rel.split(path.sep).filter(Boolean);
       let cursor = resolvedRoot;
       for (const seg of parts) {
@@ -667,8 +671,8 @@ function sanitizeFilename(rawName, maxLength = 200) {
 
   // Reconstruct and enforce code-point aware maxLength while preserving extension
   const limit = Math.max(16, Number.isFinite(maxLength) ? maxLength : 200);
-  const extSuffix = ext ? '.' + ext : '';
-  const maxStemLen = Math.max(8, limit - extSuffix.length);
+  const extSuffix = ext ? ('.' + ext).slice(0, limit - 8) : '';
+  const maxStemLen = limit - extSuffix.length;
 
   const stemPoints = Array.from(stem);
   if (stemPoints.length > maxStemLen) {
@@ -775,8 +779,8 @@ function matchCustomCategoryRule(customCategoryRules, context = {}) {
     if (extPat && !matchExtensionPattern(extPat, fileExt)) continue;
 
     const existingCat = normalizeCategory(String(targetCatRef), categories);
-    const cleanFolder = sanitizeFilename(String(rule.folder || rule.targetFolder || existingCat?.folder || targetCatRef).replace(/[\\/]+/g, '_').trim(), 64);
-    const folder = cleanFolder && cleanFolder !== '.' && cleanFolder !== '..' ? cleanFolder : (existingCat?.folder || 'Other');
+    const folder = sanitizeCustomRuleFolder(rule.folder || rule.targetFolder || existingCat?.folder || targetCatRef);
+    if (!folder) continue;
     const id = existingCat ? existingCat.id : folder.toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
 
     return {
@@ -805,7 +809,8 @@ function detectCategory(
   audioOnly = false,
   customCategories = null,
   url = '',
-  customCategoryRules = null
+  customCategoryRules = null,
+  fallbackCategory = null
 ) {
   const categories = Array.isArray(customCategories) && customCategories.length
     ? customCategories
@@ -826,14 +831,6 @@ function detectCategory(
 
   // 1. Explicit override category (user-selected)
   if (overrideCategory && String(overrideCategory).trim().toLowerCase() !== 'auto') {
-    if (audioOnly) {
-      const matchedOverride = normalizeCategory(overrideCategory, categories);
-      if (!matchedOverride || matchedOverride.id === 'video') {
-        const musicCat = normalizeCategory('music', categories) || CATEGORY_MAP.music;
-        return formatMeta(musicCat);
-      }
-      return formatMeta(matchedOverride);
-    }
     const matchedOverride = normalizeCategory(overrideCategory, categories);
     if (matchedOverride) {
       return formatMeta(matchedOverride);
@@ -859,7 +856,10 @@ function detectCategory(
     return formatMeta(musicCat);
   }
 
-  // 3. Extension matching (compound first, then single; fallback to MIME)
+  const fallback = normalizeCategory(fallbackCategory, categories);
+  if (fallback) return formatMeta(fallback);
+
+  // 4. Extension matching (compound first, then single; fallback to MIME)
   const { ext: fileExt } = splitFilenameAndExt(filename || '');
   let effectiveExt = fileExt;
   if (!effectiveExt || DYNAMIC_SCRIPT_EXTENSIONS.has(effectiveExt)) {
@@ -1108,7 +1108,8 @@ function resolveTargetPath(options = {}) {
     audioOnly,
     effectiveCategories,
     targetUrl,
-    effectiveCustomRules
+    effectiveCustomRules,
+    options.fallbackCategory
   );
 
   // Target directory resolution
@@ -2196,6 +2197,7 @@ module.exports = {
   inferExtensionFromMime,
   sanitizeFilename,
   matchCustomCategoryRule,
+  sanitizeCustomRuleFolder,
   detectCategory,
   categorize,
   resolveTargetPath,

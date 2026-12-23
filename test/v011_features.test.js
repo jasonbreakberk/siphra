@@ -37,8 +37,33 @@ async function bridge(t, mediaEngine = {}) {
     assert.equal(response.status, status, JSON.stringify(result));
     return result;
   }
-  return { api, store: server.store };
+  return { api, store: server.store, url: server.url, apiToken };
 }
+
+test('revoked extensions are directed to manual pairing on both auto-pair routes', async t => {
+  const { url, apiToken } = await bridge(t);
+  const headers = {
+    Origin: 'chrome-extension://' + 'a'.repeat(32),
+    'X-Siphra-Client': 'siphra-extension',
+    'X-Siphra-Client-Instance': 'revoked-instance'
+  };
+  const pair = route => fetch(url + route, { method: 'POST', headers, body: '{}' });
+  const paired = await pair('/api/pair/auto');
+  assert.equal(paired.status, 200);
+  const { clientId } = await paired.json();
+  const removal = await fetch(url + '/api/pair/clients/' + encodeURIComponent(clientId), {
+    method: 'DELETE', headers: { 'X-Siphra-Token': apiToken }
+  });
+  assert.equal(removal.status, 200);
+  assert.equal((await removal.json()).revoked, true);
+  for (const route of ['/api/pair/auto', '/api/bridge/pair/auto']) {
+    const response = await pair(route);
+    assert.equal(response.status, 403, route);
+    const body = await response.json();
+    assert.equal(body.autoPairDisabled, true, route);
+    assert.equal(body.revoked, true, route);
+  }
+});
 
 test('analytics denies extensions and returns seven empty local days for a new store', async t => {
   const { api, store } = await bridge(t);
