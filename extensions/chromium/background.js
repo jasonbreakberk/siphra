@@ -394,13 +394,13 @@
     const verMatch = isGecko
       ? (ua.match(/Zen\/([\d.]+)/i) || ua.match(/Firefox\/([\d.]+)/i))
       : (ua.match(/Edg\/([\d.]+)/i) || ua.match(/OPR\/([\d.]+)/i) || ua.match(/Chrome\/([\d.]+)/i));
-    const version = String(manifest.version || '0.1.0.1').trim().slice(0, 32);
+    const version = String(manifest.version || '0.2.0').trim().slice(0, 32);
     return {
       browser: isGecko ? 'firefox-zen' : 'chromium',
       browserLabel,
       browserVersion: verMatch ? verMatch[1] : '',
       extensionName: `Siphra (${browserLabel})`.slice(0, 80),
-      extensionVersion: /^\d+\.\d+(?:\.\d+)*$/.test(version) ? version : '0.1.0.1',
+      extensionVersion: /^\d+\.\d+(?:\.\d+)*$/.test(version) ? version : '0.2.0',
       manifestVersion: Number(manifest.manifest_version || (isGecko ? 2 : 3))
     };
   }

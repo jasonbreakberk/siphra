@@ -1,6 +1,6 @@
 # Contributing to Siphra
 
-The current release is **v0.1.0-alpha.1 (Public Alpha)**. Keep changes focused on one behavior and include a way to reproduce the result.
+The current release is **v0.2.0-beta (Public Beta)**. Keep changes focused on one behavior and include a way to reproduce the result.
 
 ## Run from source
 
